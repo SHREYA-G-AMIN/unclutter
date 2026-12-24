@@ -15,6 +15,7 @@ Use the current active tab ID, not a global storage key. With a user gesture, in
 | Message | Extra fields | Response |
 |---|---|---|
 | GET_PAGE_STATE | none | `{ok,mode,dyslexia,reader:{available,status,rate},loading,resultSource,error,metrics:{before,after}}` |
+| FOCUS_SELECTION | `text:string`, `truncated:boolean` | `{ok}`; opens original selected text in local-only reader; invalidates pending page response |
 | ACTIVATE_MODE | `mode`, `consent:boolean` | `{ok}`; latest mode wins, completion is observed by GET_PAGE_STATE |
 | GET_READING_LAYERS | none | `{ok,layers,details,sources,truncated}` |
 | RESET | none | `{ok}`; closes, invalidates in-flight response and restores owned DOM changes |
@@ -58,6 +59,24 @@ any saved article and disclose local retention. The existing UI teammate owns th
 The AI cache is bounded in service-worker memory (40 successful results, up to 24 hours,
 or until the worker restarts), keyed by SHA-256 over content and mode instead of URL.
 
+## Focus Selection integration
+
+A native context-menu entry (`Unclutter — Focus on selected text`) and the suggested
+`Alt+Shift+U` shortcut activate the feature; Chrome/Edge may require the user to assign
+the shortcut in extension settings. The only new browser permission is `contextMenus`.
+The service worker captures the user's selection after a gesture, targets its document ID
+(Chromium 106+), and sends a local `FOCUS_SELECTION` message. Restricted browser pages,
+editable fields, and child-frame selections are not supported. A changed or missing
+selection is rejected; an exclamation-mark action badge indicates retry is needed.
+
+The existing reader UI shows the exact received selection, segmented only for narration,
+with text size, theme, and an Escape/return action. The selection has no page-complexity
+before score, no AI request, and no automatic history; read-aloud is disabled if no local
+voice is available. `GET_PAGE_STATE.resultSource` can now be `"selection"` in addition
+to `"local"`, `"ai"`, and null. For selection mode, `GET_READING_LAYERS.layers` is empty
+because the original passage is not an AI summary; `sources` holds the selected chunks.
+If offering a discovery hint in your popup, use "Select text → right-click → Unclutter".
+
 ## Backend deploy gate
 
 The current extension endpoint is configured in background/background.js. On this branch,
@@ -84,7 +103,7 @@ The API is public and quotas are not user accounts. Monitor upstream Gemini usag
 - `npm run package:extension` creates a ZIP from allowlisted extension-only files
   (requires the zip command). The existing version stays 0.1.0 until joint release.
 - Manually load the unpacked extension in Chrome and Edge; test separate tabs, repeated
-  selections, reset during AI loading, blocked pages, keyboard access, screen reader
+  selections, reset during AI loading, blocked pages, keyboard access, Focus Selection context menu and shortcut, local-voice availability, screen reader
   navigation, narration pause/resume and site-specific styles. Paused host media does not
   auto-resume, to avoid unexpected sound.
 - Add an accurate public privacy policy, complete frontend work, test real Redis + Gemini,

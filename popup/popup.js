@@ -53,7 +53,7 @@ async function sendToContent(message,{inject=false}={}) {
     return null;
   }
 }
-function updateReaderControls(state = {}) {
+function updateReaderControls(state = {}, source = null) {
   const available = Boolean(state.available);
   const mode = state.status || "idle";
   readerPlayPause.disabled = !available;
@@ -61,19 +61,19 @@ function updateReaderControls(state = {}) {
   readerSpeed.disabled = !available;
   readerSpeed.value = String(Number(state.rate)||1);
   readerPlayPause.textContent = mode==="speaking"?"Pause":mode==="paused"?"Resume":"Play";
-  readerStatus.textContent = !available?"Simplify a page to enable controls.":mode==="speaking"?"Reading simplified content…":mode==="paused"?"Reading paused.":"Ready to read the simplified content.";
+  readerStatus.textContent = !available?(source==="selection"?"No on-device voice available.":"Simplify a page to enable controls."):mode==="speaking"?"Reading content…":mode==="paused"?"Reading paused.":"Ready to read.";
 }
 async function refreshState() {
   const tab = await getActiveTab();
   if(!tab?.id || activating) return;
   const state=await queryState(tab.id);
   if(activating || (await getActiveTab())?.id !== tab.id) return;
-  updateReaderControls(state?.reader);
+  updateReaderControls(state?.reader,state?.resultSource);
   modeButtons.forEach(button=>button.classList.toggle("active",button.dataset.state===state?.mode));
   dyslexiaFont.checked = Boolean(state?.dyslexia);
   if(state?.loading) statusEl.textContent="Creating AI reading mode…";
   else if(state?.error) statusEl.textContent=state.error;
-  else if(state?.resultSource) statusEl.textContent=state.resultSource==="ai"?"AI reading mode ready.":"Local reading mode ready.";
+  else if(state?.resultSource) statusEl.textContent=state.resultSource==="selection"?"Focus Selection is open.":state.resultSource==="ai"?"AI reading mode ready.":"Local reading mode ready.";
 }
 modeButtons.forEach(btn=>btn.addEventListener("click",async ()=>{
   if(activating) return;

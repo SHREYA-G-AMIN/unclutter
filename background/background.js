@@ -51,3 +51,97 @@ async function simplifyContent(payload) {
   try { return await pending; } finally { inFlight.delete(key); }
 }
 const memoryCache = new Map();
+
+// Focus Selection: a native selection-only entry point. This path never calls
+// simplifyContent, stores the passage, or reads the surrounding article.
+const FOCUS_MENU_ID = "unclutter-focus-selection";
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.removeAll(() => {
+    if (chrome.runtime.lastError) return;
+    chrome.contextMenus.create({
+      id: FOCUS_MENU_ID,
+      title: "Unclutter — Focus on selected text",
+      contexts: ["selection"],
+      documentUrlPatterns: ["http://*/*", "https://*/*"],
+    }, () => { void chrome.runtime.lastError; });
+  });
+});
+
+async function selectionBadge(tabId, failed = false) {
+  if (!Number.isInteger(tabId)) return;
+  try {
+    await chrome.action.setBadgeText({tabId,text:failed?"!":""});
+    await chrome.action.setTitle({tabId,title:failed
+      ?"Unclutter: select non-editable text on a regular webpage, then try again."
+      :"UNCLUTTER - The Calm Mode"});
+    if (failed) await chrome.action.setBadgeBackgroundColor({tabId,color:"#805634"});
+  } catch { /* Tab may have closed. */ }
+}
+
+async function focusSelection(tab, menuInfo = null) {
+  if (!Number.isInteger(tab?.id)) return false;
+  try {
+    // Do not open a selection from an editable field or a child frame in an
+    // unrelated top-level document. No permission to all sites is required.
+    if (!/^https?:\/\//i.test(tab.url || "") ||
+        menuInfo?.editable || (menuInfo?.frameId ?? 0) !== 0) throw Error("Unsupported selection");
+
+    const [capture] = await chrome.scripting.executeScript({
+      target:{tabId:tab.id},
+      func:() => {
+        const selection=window.getSelection();
+        if(!selection || selection.isCollapsed) return null;
+        const element = n => n?.nodeType===1?n:n?.parentElement;
+        const blocked="input,textarea,select,[contenteditable]:not([contenteditable='false'])";
+        if ([element(selection.anchorNode),element(selection.focusNode),document.activeElement]
+          .some(el=>el?.closest(blocked))) return null;
+        let text=selection.toString();
+        const truncated=text.length>12000;
+        text=text.slice(0,12000);
+        return {text,truncated};
+      },
+    });
+    if (!capture?.documentId || !capture.result?.text?.trim()) throw Error("Select text first");
+    const source = capture.result;
+    // Refuse a changed context-menu selection rather than reading different text.
+    if (menuInfo && typeof menuInfo.selectionText === "string") {
+      const reported=menuInfo.selectionText.replace(/\s+/g," ").trim();
+      const actual=source.text.replace(/\s+/g," ").trim();
+      const truncatedMatch=source.truncated && reported.startsWith(actual);
+      if (reported !== actual && !truncatedMatch) throw Error("Selection changed");
+    }
+    const target={tabId:tab.id,documentIds:[capture.documentId]};
+    const options={documentId:capture.documentId};
+    let existing;
+    try {existing=await chrome.tabs.sendMessage(tab.id,{type:"GET_PAGE_STATE"},options);}
+    catch { /* Script has not been injected into this document. */ }
+    if(!existing?.ok) {
+      await chrome.scripting.insertCSS({target,files:["content/content.css","content/ai.css"]});
+      await chrome.scripting.executeScript({target,files:["shared/core.js","content/content.js","content/ai.js"]});
+    }
+    const response=await chrome.tabs.sendMessage(tab.id,{
+      type:"FOCUS_SELECTION",text:source.text,truncated:source.truncated,
+    },options);
+    if(!response?.ok) throw Error("Reader unavailable");
+    await selectionBadge(tab.id);
+    return true;
+  } catch {
+    await selectionBadge(tab.id,true);
+    return false;
+  }
+}
+
+chrome.contextMenus.onClicked.addListener((info,tab) => {
+  if(info.menuItemId===FOCUS_MENU_ID) return focusSelection(tab,info);
+});
+
+chrome.commands.onCommand.addListener(async (command,tab) => {
+  if(command!=="focus-selection") return;
+  const active=tab || (await chrome.tabs.query({active:true,currentWindow:true}))[0];
+  return focusSelection(active);
+});
+
+chrome.tabs.onUpdated.addListener((tabId,change) => {
+  if(change.status==="loading") void selectionBadge(tabId);
+});

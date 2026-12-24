@@ -96,9 +96,35 @@
       calmingNote: reason === "local" ? "Local reading mode — no page text was sent to AI." : "AI is unavailable. A local extract is shown instead.",
       isFallback:true, source:"local", truncated: Boolean(page.truncated) };
   }
+  // Bound selected text without rephrasing it. Speech segments concatenate to
+  // exactly the displayed text, including paragraph breaks and punctuation.
+  function selectionPassage(value) {
+    if (typeof value !== "string" || !value.trim()) return null;
+    let text = value.slice(0,MAX_TEXT);
+    // Avoid a dangling surrogate when truncating or partitioning Unicode text.
+    if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0,-1);
+    if (!text.trim()) return null;
+    const parts = [];
+    let offset = 0;
+    while (offset < text.length) {
+      const remaining = text.length-offset;
+      let end = Math.min(text.length,offset+360);
+      if (remaining>360) {
+        const chunk=text.slice(offset,end);
+        const paragraph=chunk.lastIndexOf("\n");
+        const whitespace=chunk.search(/\s\S*$/);
+        const boundary=Math.max(paragraph,whitespace);
+        if (boundary>=180) end=offset+boundary+1;
+        if (/[\uD800-\uDBFF]$/.test(text.slice(offset,end))) end--;
+      }
+      parts.push(text.slice(offset,end));
+      offset=end;
+    }
+    return {text,parts,truncated:text.length<value.length,wordCount:words(text)};
+  }
   async function digest(value) {
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
   }
-  globalThis.UnclutterCore = { MODES, MAX_TEXT, words, visible, findMain, extract, complexity, measure, layers, fallback, digest };
+  globalThis.UnclutterCore = { MODES, MAX_TEXT, words, visible, findMain, extract, complexity, measure, layers, fallback, selectionPassage, digest };
 })();

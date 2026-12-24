@@ -72,3 +72,22 @@ test("API validates before model calls; handles limits, errors and valid structu
   assert.deepEqual((await response.json()).data.details,[{text:"A detail",sourceIds:["s2"]}]);
   assert.equal(called,1);
 });
+
+test("Focus Selection preserves original words, punctuation, whitespace and Unicode across narration segments",()=>{
+  const text="  First paragraph.\n\nSecond paragraph: <code> & emoji 🐦.\n"+("日本語 and exact words. ".repeat(200));
+  const result=C.selectionPassage(text);
+  assert.equal(result.text,text);
+  assert.equal(result.parts.join(""),text);
+  assert.equal(result.truncated,false);
+  assert.ok(result.parts.every(part=>part.length<=360));
+  assert.equal(C.selectionPassage("  \n"),null);
+  assert.equal(C.selectionPassage(null),null);
+});
+
+test("Focus Selection caps large selections without cutting a surrogate in half",()=>{
+  const result=C.selectionPassage("a".repeat(11999)+"🐦"+ "remaining");
+  assert.equal(result.truncated,true);
+  assert.equal(result.text.length,11999);
+  assert.equal(result.parts.join(""),result.text);
+  assert.ok(result.parts.every(part=>!/[\uD800-\uDBFF]$/.test(part)));
+});

@@ -8,6 +8,7 @@
   const MOON_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.7 6.7 0 0 0 10.7 10.7z"></path></svg>`;
 
   let currentTheme = "dark";
+  let previousFocus = null;
   let pageSnapshot = null;
   let beforeMetrics = null;
   let afterMetrics = null;
@@ -33,7 +34,19 @@
       .replaceAll("'", "&#039;");
   }
 
+  function selectionVoice() {
+    const voices = window.speechSynthesis?.getVoices().filter(v => v.localService) || [];
+    const language = document.documentElement.lang?.toLowerCase().split("-")[0];
+    return voices.find(v => language && v.lang.toLowerCase().split("-")[0] === language) ||
+      voices.find(v => v.default) || voices[0] || null;
+  }
+
   function prepareReaderSegments(result) {
+    if (result.source === "selection") {
+      readerSegments = result.parts.map((text,index)=>({index,text}));
+      currentSegmentIndex = 0;
+      return;
+    }
     readerSegments = [
       result.title,
       result.summary,
@@ -87,6 +100,12 @@
 
     const segment = readerSegments[currentSegmentIndex];
     const utterance = new SpeechSynthesisUtterance(segment.text);
+    if (currentResult?.source === "selection") {
+      const voice = selectionVoice();
+      if (!voice) {setReaderState({available:false,status:"idle"});return;}
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+    }
     utterance.rate = rate;
     currentUtterance = utterance;
 
@@ -127,10 +146,11 @@
   }
 
   function getReaderStatusLabel() {
+    if (currentResult?.source === "selection" && !readerState.available) return "No on-device voice is available. You can still read the passage.";
     if (!readerState.available) return "Simplify the page to enable reading.";
-    if (readerState.status === "speaking") return "Reading simplified content…";
+    if (readerState.status === "speaking") return "Reading content…";
     if (readerState.status === "paused") return "Reading paused.";
-    return "Ready to read the simplified content.";
+    return "Ready to read.";
   }
 
   function updateOverlayReaderControls() {
@@ -169,7 +189,7 @@
   }
 
   function toggleReader(rate = readerState.rate) {
-    if (!currentResult || !readerSegments.length) return;
+    if (!currentResult || !readerSegments.length || !readerState.available) return;
 
     const nextRate = Number(rate) || 1;
 
@@ -196,12 +216,12 @@
       currentSegmentIndex = 0;
     }
 
-    speakCurrentSegment(nextRate);
     setReaderState({
       available: true,
       status: "speaking",
       rate: nextRate,
     });
+    speakCurrentSegment(nextRate);
   }
 
   function setReaderRate(rate) {
@@ -248,9 +268,12 @@
   function closeOverlay() {
     activeRequestId += 1;
     simplificationInProgress = false;
-    document.getElementById(OVERLAY_ID)?.remove();
+    const overlay = document.getElementById(OVERLAY_ID);
+    overlay?.remove();
     stopReader({clearResult:true});
     UnclutterPage.clearAll();
+    if (overlay && previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
+    previousFocus = null;
     pageSnapshot = null;
     beforeMetrics = null;
     afterMetrics = null;
@@ -284,6 +307,7 @@
     overlay.id = OVERLAY_ID;
     overlay.dataset.unclutterUi = "true";
     overlay.setAttribute("role","dialog");
+    previousFocus = document.activeElement;
     overlay.setAttribute("aria-label","Calm reading mode");
     overlay.innerHTML = `
       <div class="unclutter-ai-panel">
@@ -312,6 +336,103 @@
       applyTheme(stored[THEME_KEY]),
     );
     return overlay;
+  }
+
+  function readerControls() {
+    return `
+      <div class="unclutter-ai-reader" aria-label="Read aloud controls">
+        <button id="unclutter-reader-play">Play</button>
+        <button id="unclutter-reader-stop">Stop</button>
+        <label>
+          Speed
+          <select id="unclutter-reader-speed">
+            <option value="0.75">0.75×</option>
+            <option value="1">1×</option>
+            <option value="1.25">1.25×</option>
+          </select>
+        </label>
+        <span id="unclutter-reader-status" aria-live="polite"></span>
+      </div>
+
+    `;
+  }
+
+  function wireReaderControls(content) {
+    content
+      .querySelector("#unclutter-reader-play")
+      .addEventListener("click", () => toggleReader());
+
+    content
+      .querySelector("#unclutter-reader-stop")
+      .addEventListener("click", () => stopReader());
+
+    content
+      .querySelector("#unclutter-reader-speed")
+      .addEventListener("change", (event) =>
+        setReaderRate(event.target.value),
+      );
+
+    content
+      .querySelector("#unclutter-restore-page")
+      .addEventListener("click", closeOverlay);
+
+  }
+
+  function focusSelectedText(value, truncated = false) {
+    const passage = UnclutterCore.selectionPassage(value);
+    if (!passage) return false;
+    closeOverlay(); // Cancel any pending page result before displaying the selection.
+    const overlay = createOverlay();
+    overlay.setAttribute("aria-label","Focus Selection");
+    overlay.setAttribute("aria-modal","true");
+    overlay.removeAttribute("aria-busy");
+    overlay.dataset.readerMode = "selection";
+    currentResult = {...passage,source:"selection",truncated:passage.truncated || truncated === true};
+    pageSnapshot = {title:"Selected webpage text",text:passage.text,
+      blocks:passage.parts.map((text,i)=>({id:"s"+(i+1),text})),
+      truncated:currentResult.truncated};
+    prepareReaderSegments(currentResult);
+    readerState = {available:Boolean(selectionVoice()),status:"idle",rate:readerState.rate};
+
+    const content = overlay.querySelector(".unclutter-ai-content");
+    // Static markup only. The selected text is assigned through textContent.
+    content.innerHTML = `
+      <span class="unclutter-ai-label">Focus selection</span>
+      <h1>Selected passage</h1>
+      <p class="unclutter-selection-meta">${passage.wordCount} words · Original text · Local only</p>
+      ${currentResult.truncated?'<p>This selection exceeded the 12,000-character limit; only the beginning is shown.</p>':""}
+      <label class="unclutter-selection-size">
+        Text size
+        <input type="range" min="16" max="28" value="19" id="unclutter-selection-size" />
+        <output id="unclutter-selection-size-value" for="unclutter-selection-size">19 px</output>
+      </label>
+      <div class="unclutter-selection-passage" aria-label="Selected text"></div>
+      ${readerControls()}
+      <p class="unclutter-ai-note">No AI request or saved reading history. Read-aloud uses an on-device voice when available.</p>
+      <div class="unclutter-ai-actions"><button id="unclutter-restore-page">Return to original page</button></div>
+    `;
+    const passageElement = content.querySelector(".unclutter-selection-passage");
+    passage.parts.forEach((text,index)=>{
+      const span=document.createElement("span");
+      span.className="unclutter-reader-segment";
+      span.dataset.readerIndex=String(index);
+      span.textContent=text;
+      passageElement.appendChild(span);
+    });
+    const size = content.querySelector("#unclutter-selection-size");
+    const valueLabel = content.querySelector("#unclutter-selection-size-value");
+    size.addEventListener("input",()=>{
+      const pixels=Math.min(28,Math.max(16,Number(size.value)||19));
+      passageElement.style.setProperty("--selection-font-size",pixels+"px");
+      valueLabel.value=pixels+" px";
+      valueLabel.textContent=pixels+" px";
+    });
+    wireReaderControls(content);
+    publishReaderState();
+    // No full-page scan is performed for selected text.
+    beforeMetrics = null;
+    afterMetrics = UnclutterCore.measure(document,content);
+    return true;
   }
 
   function showResult(result) {
@@ -356,42 +477,14 @@
         result.keyPoints.length + 3,
       )}</p>
 
-      <div class="unclutter-ai-reader" aria-label="Read aloud controls">
-        <button id="unclutter-reader-play">Play</button>
-        <button id="unclutter-reader-stop">Stop</button>
-        <label>
-          Speed
-          <select id="unclutter-reader-speed">
-            <option value="0.75">0.75×</option>
-            <option value="1">1×</option>
-            <option value="1.25">1.25×</option>
-          </select>
-        </label>
-        <span id="unclutter-reader-status" aria-live="polite"></span>
-      </div>
+      ${readerControls()}
 
       <div class="unclutter-ai-actions">
         <button id="unclutter-restore-page">Restore original page</button>
       </div>
     `;
 
-    content
-      .querySelector("#unclutter-reader-play")
-      .addEventListener("click", () => toggleReader());
-
-    content
-      .querySelector("#unclutter-reader-stop")
-      .addEventListener("click", () => stopReader());
-
-    content
-      .querySelector("#unclutter-reader-speed")
-      .addEventListener("change", (event) =>
-        setReaderRate(event.target.value),
-      );
-
-    content
-      .querySelector("#unclutter-restore-page")
-      .addEventListener("click", closeOverlay);
+    wireReaderControls(content);
 
     publishReaderState();
     const panel = overlay.querySelector(".unclutter-ai-content");
@@ -457,10 +550,11 @@
     switch(message.type) {
       case "GET_PAGE_STATE": sendResponse({ok:true,...getPageState()}); break;
       case "GET_READING_LAYERS":
-        sendResponse({ok:true,layers:currentResult?UnclutterCore.layers(currentResult):[],
+        sendResponse({ok:true,layers:currentResult && currentResult.source!=="selection"?UnclutterCore.layers(currentResult):[],
           details:currentResult?.details || [],sources:pageSnapshot?.blocks || [],
           truncated:Boolean(pageSnapshot?.truncated)}); break;
       case "ACTIVATE_MODE": sendResponse({ok:activate(message.mode,message.consent)}); break;
+      case "FOCUS_SELECTION": sendResponse({ok:focusSelectedText(message.text,message.truncated)}); break;
       case "RESET": closeOverlay();sendResponse({ok:true});break;
       case "TOGGLE_DYSLEXIA_FONT": UnclutterPage.setDyslexiaFont(message.enabled);sendResponse({ok:true});break;
       case "AI_READER_TOGGLE": toggleReader(message.rate);sendResponse({ok:true});break;
@@ -470,8 +564,28 @@
     }
     return false;
   });
+  // Keep keyboard focus inside the reader while it is open, and restore focus
+  // when closing. This also makes selection mode navigable without a mouse.
   document.addEventListener("keydown", event => {
-    if(event.key === "Escape" && document.getElementById(OVERLAY_ID)) closeOverlay();
+    const overlay = document.getElementById(OVERLAY_ID);
+    if(!overlay) return;
+    if(event.key === "Escape") {
+      event.preventDefault();closeOverlay();return;
+    }
+    if(event.key !== "Tab" || overlay.dataset.readerMode !== "selection") return;
+    const focusable=[...overlay.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex='0']")]
+      .filter(el=>el.getClientRects().length);
+    if(!focusable.length) return;
+    const first=focusable[0],last=focusable[focusable.length-1],current=document.activeElement;
+    if(event.shiftKey && (current===first || !overlay.contains(current))) {
+      event.preventDefault();last.focus();
+    } else if(!event.shiftKey && (current===last || !overlay.contains(current))) {
+      event.preventDefault();first.focus();
+    }
+  },true);
+  window.speechSynthesis?.addEventListener("voiceschanged",()=>{
+    if(currentResult?.source==="selection" && readerState.status==="idle")
+      setReaderState({available:Boolean(selectionVoice())});
   });
   publishReaderState();
 })();

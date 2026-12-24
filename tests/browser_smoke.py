@@ -54,6 +54,25 @@ with sync_playwright() as p:
     page.evaluate("requests[1].cb({ok:false})")
     assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).mode")=="cant-focus"
     assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).metrics.before.score")>=0
+    # Selection mode preserves original text instead of summarizing, including
+    # markup-shaped text. A queued AI callback must not replace the new reader.
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed',consent:true})")
+    passage="<img src=x onerror=alert(1)> Original text.\n\n" + ("Preserve every word. " * 75) + "🐦"
+    assert page.evaluate("(text)=>dispatch({type:'FOCUS_SELECTION',text}).ok",passage)
+    assert page.locator(".unclutter-selection-passage").text_content()==passage
+    assert not page.locator(".unclutter-selection-passage img").count()
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).resultSource")=="selection"
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).metrics.before") is None
+    assert page.evaluate("dispatch({type:'GET_READING_LAYERS'}).layers")==[]
+    assert page.evaluate("requests.length")==3
+    page.evaluate("requests[2].cb({ok:false})")
+    assert page.locator(".unclutter-selection-passage").text_content()==passage
+    page.evaluate("()=>{const slider=document.querySelector('#unclutter-selection-size');slider.value=26;slider.dispatchEvent(new Event('input'))}")
+    assert page.locator("#unclutter-selection-size-value").text_content()=="26 px"
+    assert page.locator(".unclutter-selection-passage").evaluate("el=>getComputedStyle(el).fontSize")=="26px"
+    page.keyboard.press("Escape")
+    assert not page.locator("#unclutter-ai-overlay").count()
+    assert page.locator("nav").is_visible()
     assert not errors, errors
-    print("Chromium DOM integration: extraction, consent, local fallback, metrics, reset, stale response handling passed")
+    print("Chromium DOM integration: extraction, consent, local fallback, metrics, reset, stale response handling and Focus Selection passed")
     browser.close()

@@ -136,6 +136,16 @@ unclutter/
 
 See [Core integration handoff](docs/CORE_INTEGRATION.md) for the new consent flow, message contracts, quota setup, testing and packaging. The v1.0 upgrade is under development.
 
+## Focus Selection
+
+Need to read only a specific paragraph? Highlight non-editable text on a normal webpage,
+then right-click and select **Unclutter — Focus on selected text**. You can also use
+the suggested keyboard shortcut **Alt+Shift+U** (customize in your browser's extension shortcuts).
+The reader preserves the selected wording and paragraph breaks, offers a text-size slider,
+a light/dark theme, and read-aloud with an on-device voice where available. Press Escape or
+Return to original page to close. The passage is processed locally without a Gemini request
+or persistent reading history. Long selections are limited to 12,000 characters.
+
 ## Installation
 
 ### 1. Clone the repository
