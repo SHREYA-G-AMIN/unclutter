@@ -1,0 +1,59 @@
+"""Chromium DOM integration regression checks (requires Python Playwright).
+Run: python tests/browser_smoke.py
+Chrome messaging/storage and Gemini are stubbed; real layout and DOM are used.
+"""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import os
+root=Path(__file__).resolve().parents[1]
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM"),args=["--no-sandbox"])
+    page=browser.new_page()
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.set_content("""<html><head><title>Reading fixture</title></head><body style="filter:contrast(1.1)">
+    <nav>Navigation and sidebar links</nav><main><h1>Short heading</h1>
+    <p>This is a useful paragraph containing content for the reader.</p><p>Keep short facts.</p>
+    <p style="display:none">HIDDEN_SECRET</p><p style="visibility:hidden">OTHER_SECRET</p>
+    <table><tr><th>Price</th><td>42</td></tr></table><form><input value="PRIVATE_FORM"></form>
+    <p>More explanation for the user to read at their own pace.</p></main><aside>Distraction</aside>
+    </body></html>""")
+    page.evaluate("""() => {
+      window.listeners=[]; window.requests=[];
+      window.chrome={runtime:{id:'test',onMessage:{addListener:f=>listeners.push(f)},sendMessage:(m,cb)=>requests.push({m,cb})},
+      storage:{local:{get:(k,cb)=>cb({theme:'dark'}),set:()=>{}},onChanged:{addListener:()=>{}}}};
+      window.dispatch=(m)=>{let r; for(const listener of listeners) listener(m,{id:'test'},x=>r=x);return r;};
+    }""")
+    for f in ["content/content.css","content/ai.css"]:
+        page.add_style_tag(path=str(root/f))
+    for f in ["shared/core.js","content/content.js","content/ai.js"]:
+        page.add_script_tag(path=str(root/f))
+    source=page.evaluate("UnclutterCore.extract(document)")
+    assert "Short heading" in source["text"] and "Keep short facts." in source["text"] and "Price 42" in source["text"], source
+    for text in ["HIDDEN_SECRET","OTHER_SECRET","PRIVATE_FORM"]: assert text not in source["text"]
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'eyes-hurt',consent:false})")
+    assert page.locator("#unclutter-ai-overlay").is_visible()
+    assert page.evaluate("requests.length") == 0
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).resultSource")=="local"
+    assert len(page.evaluate("dispatch({type:'GET_READING_LAYERS'}).layers"))==3
+    # Manipulate eye comfort slider directly because it lives behind the reader overlay.
+    page.evaluate("""() => {let el=document.querySelector('#unclutter-dim-slider');el.value=30;el.dispatchEvent(new Event('input'))}""")
+    assert "brightness" in page.evaluate("document.body.style.filter")
+    page.evaluate("dispatch({type:'RESET'})")
+    assert page.evaluate("document.body.style.filter")=="contrast(1.1)"
+    assert not page.locator("#unclutter-ai-overlay").count()
+    assert page.locator("nav").is_visible()
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed',consent:true})")
+    assert page.evaluate("requests.length")==1
+    assert page.evaluate("!('url' in requests[0].m.payload)")
+    page.locator(".unclutter-ai-close").click()
+    page.evaluate("requests[0].cb({ok:false})")
+    assert not page.locator("#unclutter-ai-overlay").count(), "Closed overlay must not reappear"
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed',consent:true})")
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'cant-focus',consent:false})")
+    page.evaluate("requests[1].cb({ok:false})")
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).mode")=="cant-focus"
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).metrics.before.score")>=0
+    assert not errors, errors
+    print("Chromium DOM integration: extraction, consent, local fallback, metrics, reset, stale response handling passed")
+    browser.close()

@@ -1,12 +1,17 @@
 (() => {
+  if (globalThis.UnclutterReaderReady) return;
+  globalThis.UnclutterReaderReady = true;
   const OVERLAY_ID = "unclutter-ai-overlay";
-  const READER_STATE_KEY = "aiReaderState";
   const THEME_KEY = "theme";
 
   const SUN_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"></circle><line x1="12" y1="2.5" x2="12" y2="4.5"></line><line x1="12" y1="19.5" x2="12" y2="21.5"></line><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"></line><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"></line><line x1="2.5" y1="12" x2="4.5" y2="12"></line><line x1="19.5" y1="12" x2="21.5" y2="12"></line><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"></line><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"></line></svg>`;
   const MOON_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.7 6.7 0 0 0 10.7 10.7z"></path></svg>`;
 
   let currentTheme = "dark";
+  let pageSnapshot = null;
+  let beforeMetrics = null;
+  let afterMetrics = null;
+  let readerError = null;
   let currentResult = null;
   let currentUtterance = null;
   let readerSegments = [];
@@ -18,86 +23,6 @@
     status: "idle",
     rate: 1,
   };
-
-  function findMainContent() {
-    const candidates = Array.from(
-      document.querySelectorAll(
-        "article, main, [role='main'], #content, .content, .post, .article",
-      ),
-    ).filter((element) => element.innerText.trim().length > 200);
-
-    if (!candidates.length) {
-      return document.body;
-    }
-
-    return candidates.reduce((largest, current) =>
-      current.innerText.length > largest.innerText.length ? current : largest,
-    );
-  }
-
-  function extractPageContent() {
-    const mainContent = findMainContent();
-    const clone = mainContent.cloneNode(true);
-
-    clone
-      .querySelectorAll(
-        [
-          "script",
-          "style",
-          "noscript",
-          "nav",
-          "aside",
-          "footer",
-          "form",
-          "input",
-          "textarea",
-          "select",
-          "button",
-          "table",
-          "[hidden]",
-          "[aria-hidden='true']",
-          "[role='navigation']",
-          "[aria-label*='language']",
-          "[class*='language']",
-          "[class*='advert']",
-          "[class*='popup']",
-          "[class*='cookie']",
-          "[class*='newsletter']",
-          ".vector-header",
-          ".vector-column-start",
-          ".vector-column-end",
-          ".mw-portlet",
-          ".mw-editsection",
-          ".navbox",
-          ".sidebar",
-          ".infobox",
-          ".hatnote",
-          ".metadata",
-          "sup.reference",
-        ].join(","),
-      )
-      .forEach((element) => element.remove());
-
-    const blocks = Array.from(clone.querySelectorAll("h1, h2, h3, p, li"))
-      .map((element) =>
-        (element.textContent || "").replace(/\s+/g, " ").trim(),
-      )
-      .filter((block) => block.length >= 40 && block.length <= 800)
-      .filter((block, index, items) => items.indexOf(block) === index);
-
-    const fallbackText = (clone.textContent || "")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    const text = (blocks.length ? blocks.join("\n") : fallbackText)
-      .slice(0, 12000);
-
-    return {
-      title: document.title,
-      url: window.location.href,
-      text,
-    };
-  }
 
   function escapeHtml(value) {
     return String(value)
@@ -187,9 +112,6 @@
   }
 
   function publishReaderState() {
-    chrome.storage.local.set({
-      [READER_STATE_KEY]: { ...readerState },
-    });
     updateOverlayReaderControls();
   }
 
@@ -229,8 +151,9 @@
   }
 
   function stopReader({ clearResult = false } = {}) {
+    const ownUtterance = currentUtterance;
     currentUtterance = null;
-    window.speechSynthesis.cancel();
+    if (ownUtterance) window.speechSynthesis.cancel();
     currentSegmentIndex = 0;
     clearReaderHighlight();
 
@@ -265,8 +188,9 @@
       return;
     }
 
+    const ownUtterance = currentUtterance;
     currentUtterance = null;
-    window.speechSynthesis.cancel();
+    if (ownUtterance) window.speechSynthesis.cancel();
 
     if (currentSegmentIndex >= readerSegments.length) {
       currentSegmentIndex = 0;
@@ -284,11 +208,11 @@
     const nextRate = [0.75, 1, 1.25].includes(Number(rate))
       ? Number(rate)
       : 1;
-    const wasActive =
-      readerState.status === "speaking" || readerState.status === "paused";
+    const wasActive = readerState.status === "speaking";
 
+    const ownUtterance = currentUtterance;
     currentUtterance = null;
-    window.speechSynthesis.cancel();
+    if (ownUtterance) window.speechSynthesis.cancel();
     setReaderState({ status: "idle", rate: nextRate });
 
     if (wasActive) {
@@ -321,29 +245,16 @@
     chrome.storage.local.set({ [THEME_KEY]: nextTheme });
   }
 
-  function restoreOriginalPageStyles() {
-    document
-      .querySelectorAll(
-        ".unclutter-hidden, .unclutter-dim, .unclutter-highlight-next",
-      )
-      .forEach((element) => {
-        element.classList.remove(
-          "unclutter-hidden",
-          "unclutter-dim",
-          "unclutter-highlight-next",
-        );
-      });
-
-    document.documentElement.classList.remove(
-      "unclutter-no-animation",
-      "unclutter-calm-bg",
-    );
-  }
-
   function closeOverlay() {
+    activeRequestId += 1;
+    simplificationInProgress = false;
     document.getElementById(OVERLAY_ID)?.remove();
-    stopReader({ clearResult: true });
-    restoreOriginalPageStyles();
+    stopReader({clearResult:true});
+    UnclutterPage.clearAll();
+    pageSnapshot = null;
+    beforeMetrics = null;
+    afterMetrics = null;
+    readerError = null;
   }
 
   function createOverlay() {
@@ -371,6 +282,9 @@
 
     const overlay = document.createElement("div");
     overlay.id = OVERLAY_ID;
+    overlay.dataset.unclutterUi = "true";
+    overlay.setAttribute("role","dialog");
+    overlay.setAttribute("aria-label","Calm reading mode");
     overlay.innerHTML = `
       <div class="unclutter-ai-panel">
         <button class="unclutter-ai-theme-toggle" type="button" aria-label="Switch to light theme">${SUN_ICON}</button>
@@ -393,6 +307,7 @@
       .addEventListener("click", toggleTheme);
 
     document.body.appendChild(overlay);
+    overlay.querySelector(".unclutter-ai-close").focus();
     chrome.storage.local.get(THEME_KEY, (stored) =>
       applyTheme(stored[THEME_KEY]),
     );
@@ -404,6 +319,8 @@
       document.getElementById(OVERLAY_ID) || createOverlay();
 
     currentResult = result;
+    // Score the actual rendered reader panel rather than the underlying page.
+    readerError = null;
     prepareReaderSegments(result);
     readerState = {
       available: true,
@@ -421,6 +338,7 @@
     content.innerHTML = `
       <span class="unclutter-ai-label">${result.isFallback ? "Basic calm mode" : "Calm reading mode"}</span>
       <h1>${readerText(result.title, 0)}</h1>
+      ${result.truncated ? '<p>Based on a limited excerpt of this page.</p>' : ""}
       <p class="unclutter-ai-summary">${readerText(result.summary, 1)}</p>
 
       <section>
@@ -476,32 +394,8 @@
       .addEventListener("click", closeOverlay);
 
     publishReaderState();
-  }
-
-  function buildFallbackResult(page) {
-    const blocks = page.text
-      .split(/\n+/)
-      .map((block) => block.trim())
-      .filter((block) => block.length >= 40);
-
-    const summary = (blocks[0] || page.text).slice(0, 400);
-    const keyPoints = blocks.slice(1, 6).map((block) => block.slice(0, 240));
-
-    if (!keyPoints.length) {
-      keyPoints.push(page.text.slice(0, 240));
-    }
-
-    return {
-      title:
-        page.title.replace(/\s*[-–—]\s*Wikipedia.*$/i, "").trim() ||
-        "Calm reading mode",
-      summary,
-      keyPoints,
-      nextStep: "Read one key point at a time and pause whenever you need to.",
-      calmingNote:
-        "A simple local version is shown so you can continue reading.",
-      isFallback: true,
-    };
+    const panel = overlay.querySelector(".unclutter-ai-content");
+    afterMetrics = UnclutterCore.measure(document,panel);
   }
 
   function showError(message) {
@@ -509,6 +403,8 @@
       document.getElementById(OVERLAY_ID) || createOverlay();
 
     stopReader({ clearResult: true });
+    readerError = message;
+    overlay.removeAttribute("aria-busy");
 
     overlay.querySelector(".unclutter-ai-content").innerHTML = `
       <span class="unclutter-ai-label">Unclutter</span>
@@ -528,76 +424,54 @@
     }
   });
 
-  chrome.runtime.onMessage.addListener((message) => {
-    if (message.type === "RESET") {
-      activeRequestId += 1;
-      simplificationInProgress = false;
-      closeOverlay();
-      return false;
-    }
-
-    if (message.type === "AI_READER_TOGGLE") {
-      toggleReader(message.rate);
-      return false;
-    }
-
-    if (message.type === "AI_READER_STOP") {
-      stopReader();
-      return false;
-    }
-
-    if (message.type === "AI_READER_SET_SPEED") {
-      setReaderRate(message.rate);
-      return false;
-    }
-
-    if (message.type !== "SIMPLIFY_PAGE") {
-      return false;
-    }
-
-    if (simplificationInProgress) {
-      return false;
-    }
-
-    const mode = message.mode || message.state;
-    const page = extractPageContent();
+  function getPageState() {
+    const state = UnclutterPage.getState();
+    return {...state, reader:{...readerState}, loading:simplificationInProgress,
+      resultSource:currentResult?.source || (currentResult?.isFallback?"local":currentResult?"ai":null),
+      error:readerError, metrics:{before:beforeMetrics,after:afterMetrics}};
+  }
+  function activate(mode, consent) {
+    if (!UnclutterCore.MODES.includes(mode)) return false;
+    closeOverlay(); // restore source before extraction; also invalidates any older request
     const requestId = ++activeRequestId;
-
-    simplificationInProgress = true;
+    const page = UnclutterCore.extract(document);
+    pageSnapshot = page;
+    beforeMetrics = UnclutterCore.measure(document);
+    UnclutterPage.applyMode(mode);
     createOverlay();
-
-    if (!page.text) {
+    if (!page.text) {showError("No readable page content was found.");return true;}
+    if (consent !== true) {showResult(UnclutterCore.fallback(page));return true;}
+    simplificationInProgress = true;
+    chrome.runtime.sendMessage({type:"SIMPLIFY_CONTENT", consent:true, payload:{...page,mode}}, response => {
+      const failed = Boolean(chrome.runtime.lastError);
+      if (requestId !== activeRequestId) return;
       simplificationInProgress = false;
-      showError("No readable page content was found.");
-      return false;
+      if (failed || !response?.ok || !response.data) {
+        showResult(UnclutterCore.fallback(page,"unavailable"));
+      } else showResult({...response.data,source:"ai",truncated:page.truncated});
+    });
+    return true;
+  }
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id) return false;
+    switch(message.type) {
+      case "GET_PAGE_STATE": sendResponse({ok:true,...getPageState()}); break;
+      case "GET_READING_LAYERS":
+        sendResponse({ok:true,layers:currentResult?UnclutterCore.layers(currentResult):[],
+          details:currentResult?.details || [],sources:pageSnapshot?.blocks || [],
+          truncated:Boolean(pageSnapshot?.truncated)}); break;
+      case "ACTIVATE_MODE": sendResponse({ok:activate(message.mode,message.consent)}); break;
+      case "RESET": closeOverlay();sendResponse({ok:true});break;
+      case "TOGGLE_DYSLEXIA_FONT": UnclutterPage.setDyslexiaFont(message.enabled);sendResponse({ok:true});break;
+      case "AI_READER_TOGGLE": toggleReader(message.rate);sendResponse({ok:true});break;
+      case "AI_READER_STOP": stopReader();sendResponse({ok:true});break;
+      case "AI_READER_SET_SPEED": setReaderRate(message.rate);sendResponse({ok:true});break;
+      default:return false;
     }
-
-    chrome.runtime.sendMessage(
-      {
-        type: "SIMPLIFY_CONTENT",
-        payload: {
-          ...page,
-          mode,
-        },
-      },
-      (response) => {
-        if (requestId !== activeRequestId) {
-          return;
-        }
-
-        simplificationInProgress = false;
-
-        if (chrome.runtime.lastError || !response?.ok) {
-          showResult(buildFallbackResult(page));
-          return;
-        }
-
-        showResult(response.data);
-      },
-    );
-
     return false;
   });
-
+  document.addEventListener("keydown", event => {
+    if(event.key === "Escape" && document.getElementById(OVERLAY_ID)) closeOverlay();
+  });
   publishReaderState();
 })();

@@ -6,7 +6,6 @@
 
 .unclutter-dim {
   opacity: 0.6 !important;
-  pointer-events: none !important;
   filter: grayscale(0.35) !important;
   transition: opacity 0.2s ease, filter 0.2s ease;
 }
@@ -30,14 +29,6 @@
   box-shadow: 0 0 0 6px rgba(74, 144, 226, 0.15) !important;
   position: relative !important;
   z-index: 999999 !important;
-}
-
-.unclutter-calm-bg {
-  background: #fafafa !important;
-}
-
-.unclutter-calm-bg * {
-  background-color: transparent !important;
 }
 
 .unclutter-reading-overlay {

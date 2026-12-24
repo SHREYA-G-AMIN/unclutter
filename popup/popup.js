@@ -1,3 +1,4 @@
+// Core interaction wiring; keep the existing popup markup and styling.
 const statusEl = document.getElementById("status");
 const readerPlayPause = document.getElementById("readerPlayPause");
 const readerStop = document.getElementById("readerStop");
@@ -5,151 +6,117 @@ const readerSpeed = document.getElementById("readerSpeed");
 const readerStatus = document.getElementById("readerStatus");
 const themeToggleBtn = document.getElementById("themeToggle");
 const themeIconEl = document.getElementById("themeIcon");
+const modeButtons = [...document.querySelectorAll(".state-btn")];
+const dyslexiaFont = document.getElementById("dyslexiaFont");
+let activating = false;
 
+// Consent is deliberately per popup session, not persisted. Istha can replace
+// this minimal control with the designed consent interface using the same ID.
+let consentBox = document.getElementById("aiConsent");
+if (!consentBox) {
+  const label = document.createElement("label");
+  label.className = "option-card";
+  label.style.display = "block";
+  label.style.marginBottom = "12px";
+  consentBox = document.createElement("input");
+  consentBox.type = "checkbox";
+  consentBox.id = "aiConsent";
+  label.append(consentBox, document.createTextNode(" Use AI for this page (sends extracted text and title to Gemini via Unclutter). Unchecked: local-only."));
+  document.querySelector(".state-grid").before(label);
+}
+consentBox.checked = false;
+statusEl.setAttribute("aria-live","polite");
 async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await chrome.tabs.query({ active:true,currentWindow:true });
   return tab;
 }
-
-async function sendToContent(message) {
+async function queryState(tabId) {
+  try {return await chrome.tabs.sendMessage(tabId,{type:"GET_PAGE_STATE"});}
+  catch {return null;}
+}
+async function ensureInjected(tab) {
+  if (!tab?.id || !/^https?:\/\//i.test(tab.url || "")) throw Error("Unsupported page");
+  if (await queryState(tab.id)) return;
+  await chrome.scripting.insertCSS({target:{tabId:tab.id},files:["content/content.css","content/ai.css"]});
+  await chrome.scripting.executeScript({target:{tabId:tab.id},files:["shared/core.js","content/content.js","content/ai.js"]});
+}
+async function sendToContent(message,{inject=false}={}) {
   const tab = await getActiveTab();
-  if (!tab?.id) return false;
-
+  if(!tab?.id) return null;
   try {
-    await chrome.tabs.sendMessage(tab.id, message);
-    return true;
+    if(inject) await ensureInjected(tab);
+    const response=await chrome.tabs.sendMessage(tab.id,message);
+    if(!response?.ok) throw Error("No response");
+    return response;
   } catch {
-    statusEl.textContent = "Can't run on this page.";
-    return false;
+    statusEl.textContent="Unclutter can't run on this page. Try a normal website.";
+    return null;
   }
 }
-
 function updateReaderControls(state = {}) {
   const available = Boolean(state.available);
-  const readerMode = state.status || "idle";
-  const rate = Number(state.rate) || 1;
-
+  const mode = state.status || "idle";
   readerPlayPause.disabled = !available;
-  readerStop.disabled = !available || readerMode === "idle";
+  readerStop.disabled = !available || mode === "idle";
   readerSpeed.disabled = !available;
-  readerSpeed.value = String(rate);
-
-  if (readerMode === "speaking") {
-    readerPlayPause.textContent = "Pause";
-    readerStatus.textContent = "Reading simplified content…";
-  } else if (readerMode === "paused") {
-    readerPlayPause.textContent = "Resume";
-    readerStatus.textContent = "Reading paused.";
-  } else {
-    readerPlayPause.textContent = "Play";
-    readerStatus.textContent = available
-      ? "Ready to read the simplified content."
-      : "Simplify a page to enable controls.";
-  }
+  readerSpeed.value = String(Number(state.rate)||1);
+  readerPlayPause.textContent = mode==="speaking"?"Pause":mode==="paused"?"Resume":"Play";
+  readerStatus.textContent = !available?"Simplify a page to enable controls.":mode==="speaking"?"Reading simplified content…":mode==="paused"?"Reading paused.":"Ready to read the simplified content.";
 }
-
-async function loadReaderState() {
-  const { aiReaderState } = await chrome.storage.local.get("aiReaderState");
-  updateReaderControls(aiReaderState);
-}
-
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === "local" && changes.aiReaderState) {
-    updateReaderControls(changes.aiReaderState.newValue);
-  }
-});
-
-document.querySelectorAll(".state-btn").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    document.querySelectorAll(".state-btn").forEach((button) =>
-      button.classList.remove("active"),
-    );
-    btn.classList.add("active");
-
-    const state = btn.dataset.state;
-    statusEl.textContent = "Calming the page…";
-
-    await sendToContent({ type: "APPLY_STATE", state });
-
-    statusEl.textContent = "Creating calm reading mode…";
-
-    await sendToContent({
-      type: "SIMPLIFY_PAGE",
-      mode: state,
-    });
-
-    await logOverloadEvent(state);
-    statusEl.textContent = "AI simplification started.";
-  });
-});
-
-document.getElementById("dyslexiaFont").addEventListener("change", (event) => {
-  sendToContent({
-    type: "TOGGLE_DYSLEXIA_FONT",
-    enabled: event.target.checked,
-  });
-});
-
-readerPlayPause.addEventListener("click", () => {
-  sendToContent({
-    type: "AI_READER_TOGGLE",
-    rate: Number(readerSpeed.value),
-  });
-});
-
-readerStop.addEventListener("click", () => {
-  sendToContent({ type: "AI_READER_STOP" });
-});
-
-readerSpeed.addEventListener("change", () => {
-  sendToContent({
-    type: "AI_READER_SET_SPEED",
-    rate: Number(readerSpeed.value),
-  });
-});
-
-document.getElementById("resetBtn").addEventListener("click", async () => {
-  document.querySelectorAll(".state-btn").forEach((button) =>
-    button.classList.remove("active"),
-  );
-  statusEl.textContent = "Resetting…";
-  await sendToContent({ type: "RESET" });
-  statusEl.textContent = "Page restored ✓";
-});
-
-async function logOverloadEvent(state) {
+async function refreshState() {
   const tab = await getActiveTab();
-  if (!tab?.url) return;
-
-  const hostname = new URL(tab.url).hostname;
-  const { overloadLog = [] } =
-    await chrome.storage.local.get("overloadLog");
-
-  overloadLog.push({ hostname, state, timestamp: Date.now() });
-  await chrome.storage.local.set({
-    overloadLog: overloadLog.slice(-500),
-  });
+  if(!tab?.id || activating) return;
+  const state=await queryState(tab.id);
+  if(activating || (await getActiveTab())?.id !== tab.id) return;
+  updateReaderControls(state?.reader);
+  modeButtons.forEach(button=>button.classList.toggle("active",button.dataset.state===state?.mode));
+  dyslexiaFont.checked = Boolean(state?.dyslexia);
+  if(state?.loading) statusEl.textContent="Creating AI reading mode…";
+  else if(state?.error) statusEl.textContent=state.error;
+  else if(state?.resultSource) statusEl.textContent=state.resultSource==="ai"?"AI reading mode ready.":"Local reading mode ready.";
 }
-loadReaderState();
-
-function applyTheme(theme) {
-  const isLight = theme === "light";
-
-  document.body.classList.toggle("light-theme", isLight);
-  themeIconEl.textContent = isLight ? "dark_mode" : "light_mode";
-}
-
-async function initTheme() {
-  const { theme = "dark" } = await chrome.storage.local.get("theme");
-  applyTheme(theme);
-}
-
-themeToggleBtn.addEventListener("click", async () => {
-  const isLight = document.body.classList.contains("light-theme");
-  const nextTheme = isLight ? "dark" : "light";
-
-  applyTheme(nextTheme);
-  await chrome.storage.local.set({ theme: nextTheme });
+modeButtons.forEach(btn=>btn.addEventListener("click",async ()=>{
+  if(activating) return;
+  activating=true;
+  modeButtons.forEach(b=>b.disabled=true);
+  statusEl.textContent="Preparing reading mode…";
+  const consent = consentBox.checked;
+  // Each explicit activation consumes consent; it never silently carries over.
+  consentBox.checked=false;
+  try {
+    const result=await sendToContent({type:"ACTIVATE_MODE",mode:btn.dataset.state,consent},{inject:true});
+    if(result) statusEl.textContent=consent?"Creating AI reading mode…":"Local reading mode ready.";
+  } finally {
+    activating=false;
+    modeButtons.forEach(b=>b.disabled=false);
+    await refreshState();
+  }
+}));
+dyslexiaFont.addEventListener("change",async event=>{
+  await sendToContent({type:"TOGGLE_DYSLEXIA_FONT",enabled:event.target.checked},{inject:true});
+  await refreshState();
 });
-
-initTheme();
+readerPlayPause.addEventListener("click",async()=>{await sendToContent({type:"AI_READER_TOGGLE",rate:Number(readerSpeed.value)});await refreshState();});
+readerStop.addEventListener("click",async()=>{await sendToContent({type:"AI_READER_STOP"});await refreshState();});
+readerSpeed.addEventListener("change",async()=>{await sendToContent({type:"AI_READER_SET_SPEED",rate:Number(readerSpeed.value)});await refreshState();});
+document.getElementById("resetBtn").addEventListener("click",async()=>{
+  const result=await sendToContent({type:"RESET"});
+  if(result) statusEl.textContent="Page restored ✓";
+  await refreshState();
+});
+function applyTheme(theme) {
+  const isLight=theme==="light";
+  document.body.classList.toggle("light-theme",isLight);
+  themeIconEl.textContent=isLight?"dark_mode":"light_mode";
+}
+chrome.storage.local.get("theme",({theme})=>applyTheme(theme));
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==="local" && changes.theme) applyTheme(changes.theme.newValue);
+});
+themeToggleBtn.addEventListener("click",async()=>{
+  const next=document.body.classList.contains("light-theme")?"dark":"light";
+  applyTheme(next);
+  await chrome.storage.local.set({theme:next});
+});
+refreshState();
+setInterval(refreshState,750);

@@ -132,6 +132,10 @@ unclutter/
 └── README.md
 ```
 
+## v1.0 development
+
+See [Core integration handoff](docs/CORE_INTEGRATION.md) for the new consent flow, message contracts, quota setup, testing and packaging. The v1.0 upgrade is under development.
+
 ## Installation
 
 ### 1. Clone the repository
@@ -154,7 +158,7 @@ cd unclutter
 1. Open a normal article or content-heavy webpage.
 2. Select the Unclutter icon.
 3. Choose the wellness mode that matches how you are feeling.
-4. Wait for Calm Reading Mode to appear.
+4. Local reading mode is the default. To use Gemini, explicitly enable AI for the current activation. Wait for Calm Reading Mode to appear.
 5. Read the simplified content or use the narration controls.
 6. Select **Reset to default** or close Calm Reading Mode to restore the webpage.
 
@@ -175,7 +179,7 @@ To run the Vercel API locally:
 npx vercel dev
 ```
 
-The production API is deployed using Vercel Serverless Functions. The Gemini API key is stored securely through Vercel environment variables and is not exposed inside the browser extension.
+The existing API is configured for Vercel Serverless Functions. Before deploying this upgrade, configure the Redis quota service as described in the [core handoff](docs/CORE_INTEGRATION.md). The Gemini API key is stored securely through Vercel environment variables and is not exposed inside the browser extension.
 
 ## Reliability and Fallback
 
@@ -185,8 +189,8 @@ Unclutter handles these situations using:
 
 * Request validation
 * Error handling
-* Cached successful responses
-* Duplicate-request protection
+* Bounded, content-hashed in-memory cache
+* Duplicate-request coalescing and stale-response protection
 * Basic Calm Mode as a local fallback
 
 The fallback keeps the extension usable even when AI simplification cannot be completed.
@@ -207,11 +211,13 @@ Unclutter includes accessibility controls designed to make reading more comforta
 
 ## Privacy
 
-Unclutter extracts visible text from the current webpage only when the user selects a wellness mode.
-
-The extracted text is sent to the Unclutter Vercel backend for simplification. The Gemini API key remains on the server and is never stored in the extension.
-
-Unclutter does not collect passwords, form values or private authentication information.
+The extension requests temporary page access when activated; it does not inject scripts into every website by default.
+Local mode processes the page in the browser without contacting the AI backend. If the user explicitly opts into AI for an activation,
+the extracted text and title (up to 12,000 characters) are sent to the Unclutter backend and Gemini for simplification.
+Source URLs are not sent to the API. Extraction excludes form controls and hidden content where detected,
+but visible text can still contain private information: do not enable AI on sensitive pages.
+The API key remains server-side. AI responses are cached temporarily in worker memory; the old automatic
+hostname log is removed on upgrade. This is a development disclosure, not a final store privacy policy.
 
 ## AI Usage
 
