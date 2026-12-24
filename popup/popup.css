@@ -176,27 +176,23 @@ body.light-theme .reset-btn { animation-delay: 0.2s; }
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   font-weight: 900;
   font-size: 13px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--label-bright);
   text-shadow: var(--brand-glow);
-  position: relative;
-  padding-left: 14px;
 }
 
-.brand::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--sage-bright), var(--slate-bright));
-  box-shadow: var(--dot-glow);
+.brand img {
+  display: block;
+  flex-shrink: 0;
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
 }
 
 .header-icon {

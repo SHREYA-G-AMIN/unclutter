@@ -65,7 +65,29 @@ function archive(entries) {
   end.writeUInt32LE(central.length,12); end.writeUInt32LE(offset,16);
   return Buffer.concat([...body,central,end]);
 }
-const downloads=path.join(root,"public","downloads");
+// Use the exact extension artwork for the web favicon and wordmark.
+const publicDir=path.join(root,"public");
+const iconSizes=[16,32,48];
+const icoHeader=Buffer.alloc(6+16*iconSizes.length);
+icoHeader.writeUInt16LE(1,2);
+icoHeader.writeUInt16LE(iconSizes.length,4);
+let icoOffset=icoHeader.length;
+const icoImages=iconSizes.map((size,index)=>{
+  const png=files.get("icons/icon"+size+".png");
+  const entry=6+16*index;
+  icoHeader[entry]=size;
+  icoHeader[entry+1]=size;
+  icoHeader.writeUInt16LE(1,entry+4);
+  icoHeader.writeUInt16LE(32,entry+6);
+  icoHeader.writeUInt32LE(png.length,entry+8);
+  icoHeader.writeUInt32LE(icoOffset,entry+12);
+  icoOffset+=png.length;
+  return png;
+});
+writeFileSync(path.join(publicDir,"favicon.ico"),Buffer.concat([icoHeader,...icoImages]));
+writeFileSync(path.join(publicDir,"favicon.png"),files.get("icons/icon32.png"));
+writeFileSync(path.join(publicDir,"brand-icon.png"),files.get("icons/icon128.png"));
+const downloads=path.join(publicDir,"downloads");
 mkdirSync(downloads,{recursive:true});
 writeFileSync(path.join(downloads,"unclutter-beta.zip"),archive(files));
 console.log("Public local beta packaged:",files.size,"files, version",manifest.version);

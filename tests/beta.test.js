@@ -59,3 +59,30 @@ test("packaged public beta rejects AI consent and blocks worker requests",()=>{
   assert.equal(response.ok,false);
   assert.equal(fetched,false);
 });
+
+test("website branding and favicon use the exported extension icon assets",()=>{
+  const files=beta();
+  const manifest=JSON.parse(files.get("manifest.json").toString());
+  for (const size of [16,32,48,128]) {
+    const icon=files.get(manifest.icons[size]);
+    assert.ok(icon);
+    assert.equal(icon.readUInt32BE(16),size);
+    assert.equal(icon.readUInt32BE(20),size);
+    assert.equal(manifest.action.default_icon[size],manifest.icons[size]);
+  }
+  assert.deepEqual(readFileSync("public/favicon.png"),files.get("icons/icon32.png"));
+  assert.deepEqual(readFileSync("public/brand-icon.png"),files.get("icons/icon128.png"));
+  const ico=readFileSync("public/favicon.ico");
+  assert.equal(ico.readUInt16LE(2),1);
+  assert.equal(ico.readUInt16LE(4),3);
+  for (let i=0;i<3;i++) {
+    const entry=6+16*i;
+    const size=ico[entry], length=ico.readUInt32LE(entry+8), offset=ico.readUInt32LE(entry+12);
+    assert.deepEqual(ico.subarray(offset,offset+length),files.get("icons/icon"+size+".png"));
+  }
+  for (const page of ["index.html","privacy.html"]) {
+    const html=readFileSync("public/"+page,"utf8");
+    assert.match(html,/rel="icon"[^>]+href="\/favicon\.png/);
+    assert.match(html,/src="\/brand-icon\.png/);
+  }
+});
