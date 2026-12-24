@@ -484,11 +484,6 @@ main {
   line-height: 17px;
 }
 
-button:focus-visible,input:focus-visible,select:focus-visible {
-  outline:3px solid #4589bd;
-  outline-offset:3px;
-}
-
 /* Reading controls and profile */
 :root {
   --control-bg: #303b35;
@@ -511,13 +506,36 @@ body.light-theme {
 #readerPlayPause { background: #42685b; color: #fff; }
 #readerPlayPause:not(:disabled):hover { background: #365749; }
 .consent-card, .profile-card {
+  display: block;
+  width: 100%;
   padding: 14px;
   margin-bottom: 16px;
   background: var(--surface-container);
   border: 1px solid var(--outline-variant);
   border-radius: 12px;
 }
-.consent-card small { display: block; margin-top: 6px; }
+/* The consent label must be a block, not an inline background. */
+.consent-card {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  color: var(--on-surface);
+}
+.consent-card input[type="checkbox"] {
+  accent-color: var(--slider-thumb);
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.consent-card small {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--on-surface-variant);
+}
 .profile-card label {
   display: flex;
   align-items: center;
