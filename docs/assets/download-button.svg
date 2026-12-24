@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="208" height="44" viewBox="0 0 208 44">
+  <rect x=".5" y=".5" width="207" height="43" rx="10" fill="#e6eddf" stroke="#a4b69d"/>
+  <g fill="none" stroke="#173c2b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M23 13v12m-5-5 5 5 5-5M15 27v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+  </g>
+  <text x="40" y="27" font-size="13.5" font-family="Arial, Helvetica, sans-serif" font-weight="600" fill="#173c2b">Download public beta</text>
+</svg>

@@ -1,51 +1,62 @@
-# <img src="icons/icon128.png" width="36" alt="" /> Unclutter
+<div align="center">
 
-**A little less noise. A calmer way to read the web.**
+<img src="icons/icon128.png" alt="Unclutter logo" width="78" />
 
-Unclutter is a browser extension that adapts cluttered webpages to a user's reading needs. It combines distraction reduction, accessibility controls and progressive reading to make information easier to navigate.
+<h1>Unclutter</h1>
 
-[Project website](https://unclutter-lyart.vercel.app/) · [Download public beta](https://unclutter-lyart.vercel.app/downloads/unclutter-beta.zip) · [Privacy policy](https://unclutter-lyart.vercel.app/privacy)
+<strong>A little less noise. A calmer way to read the web.</strong>
 
-**Status:** Public local-only beta for Chrome and Edge · Experimental opt-in AI in development
+<p>A browser extension that adapts overwhelming webpages into focused, accessible reading experiences.</p>
 
-## Features
+<a href="https://unclutter-lyart.vercel.app/"><img src="docs/assets/website-button.svg" alt="Visit project website" width="208" height="44" /></a>
+&nbsp;
+<a href="https://unclutter-lyart.vercel.app/downloads/unclutter-beta.zip"><img src="docs/assets/download-button.svg" alt="Download public beta" width="208" height="44" /></a>
 
-- **Four calm modes** — Overwhelmed, Eyes Hurt, Can't Focus and Sensory Overload.
-- **Progressive reading** — Move from the essential idea to key points and detailed explanations.
-- **Focus Selection** — Read only a highlighted passage using the context menu or `Alt+Shift+U`.
-- **Calm Space** — Save reading views locally, search your library and continue where you left off.
-- **Personalized accessibility** — Adjustable reading size, spacing, width and typeface; light/dark themes, reduced motion and read-aloud.
-- **Optional AI simplification** — Mode-aware Gemini responses, an elapsed-time loading indicator and a local fallback when AI is unavailable.
+<sub>Chrome &amp; Edge · Manifest V3 · Public local-only beta</sub>
 
-## Technology & architecture
+</div>
 
-| Layer | Technology |
+---
+
+## What makes Unclutter different?
+
+Instead of giving everyone the same reader view, Unclutter adapts to how you want to read. It reduces distractions, presents information progressively, and lets you personalize your reading environment.
+
+| Feature | Experience |
 | --- | --- |
-| Extension | Manifest V3, JavaScript, HTML, CSS |
-| Browser integration | Content Scripts, Service Worker, Storage & Web Speech APIs |
-| AI backend (development) | Node.js, Vercel Serverless Functions, Google Gemini API |
-| Reliability | Request validation, rate limiting, in-memory cache, automated Node.js tests |
+| **Adaptive calm modes** | Choose between Overwhelmed, Eyes Hurt, Can't Focus, and Sensory Overload. |
+| **Progressive reading** | Move from the essential idea to key points and deeper details. |
+| **Focus Selection** | Highlight a passage and press `Alt+Shift+U` to read it without distractions. |
+| **Calm Space** | Save reading views on your device and resume at the same stage. |
+| **Reading profile** | Adjust text size, spacing, width, typeface, themes and read-aloud. |
+| **Optional AI** | Experimental Gemini-powered simplification with per-page consent and local fallback. |
+
+## Under the hood
+
+**JavaScript · HTML · CSS · Chrome Extension APIs · Node.js · Vercel · Gemini**
 
 ```mermaid
 flowchart LR
     A[Extension popup] --> B[Content script]
-    B --> C[Local reading view]
-    B -->|Explicit AI consent| D[Service worker]
-    D --> E[Vercel API]
-    E --> F[Gemini]
-    F --> E --> D --> B
-    C -->|Save on request| G[Calm Space · local storage]
+    B --> C[Calm reading view]
+    C -->|Save on request| D[Local library]
+    B -->|Opt-in AI| E[Service worker]
+    E --> F[Vercel API · Gemini]
+    F -. Structured result .-> B
 ```
 
-## Try it
+Browser-native content extraction and storage keep local reading independent of the AI backend. In development, server-side validation, rate limiting, request coalescing and an in-memory cache support the optional Gemini integration.
 
-**Recommended:** Download the public beta, then extract the ZIP.
+## Get started
+
+**Download the beta** using the button above, then extract the ZIP.
 
 1. Open `chrome://extensions` or `edge://extensions`.
-2. Enable **Developer mode** and select **Load unpacked**.
-3. Choose the extracted folder, pin Unclutter and open an article to try a calm mode.
+2. Enable **Developer mode** → **Load unpacked** → select the extracted folder.
+3. Pin Unclutter, open an article and choose a reading mode.
 
-### Build from source
+<details>
+<summary><strong>Build from source</strong></summary>
 
 ```bash
 git clone https://github.com/SHREYA-G-AMIN/unclutter.git
@@ -54,15 +65,21 @@ npm test
 npm run build:beta
 ```
 
-The local-only package is generated at `public/downloads/unclutter-beta.zip`. Load the extracted package as described above. For development with optional Gemini integration, see the [backend setup and deployment guide](docs/CORE_INTEGRATION.md).
+The local-only ZIP is generated at `public/downloads/unclutter-beta.zip`. For optional AI development, see the [backend and deployment guide](docs/CORE_INTEGRATION.md).
 
-## Privacy by design
+</details>
 
-The public beta processes page content on-device and does not send AI requests. Saved articles are stored locally only when requested. The development version sends extracted text and title to Gemini only after per-page consent; API credentials remain server-side. See the [full privacy policy](https://unclutter-lyart.vercel.app/privacy).
+## Privacy & reliability
 
-## Team
+The public beta processes page content on-device, sends no AI requests, and saves reading views only when requested. In the separate development build, Gemini receives extracted text and title only after per-page consent. API credentials remain server-side, and a local fallback keeps the reader available when AI fails.
 
-- [**Shreya G Amin**](https://github.com/SHREYA-G-AMIN) — Extension logic, AI integration, backend and deployment.
-- [**Istha P. Jain**](https://github.com/Ishta-P-Jain) — Interface, accessibility, progressive reading and Calm Space.
+[Privacy policy](https://unclutter-lyart.vercel.app/privacy) · [Report an issue](https://github.com/SHREYA-G-AMIN/unclutter/issues)
 
-The team used AI-assisted development tools during prototyping and debugging, and reviewed and tested the integrated implementation.
+## Built by
+
+| Developer | Contributions |
+| --- | --- |
+| [**Shreya G Amin**](https://github.com/SHREYA-G-AMIN) | Extension logic, AI integration, backend and deployment |
+| [**Istha P. Jain**](https://github.com/Ishta-P-Jain) | Interface, accessibility, progressive reading and Calm Space |
+
+<sub>AI tools assisted during prototyping and debugging. The team reviewed, tested, and integrated the implementation.</sub>
