@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "description": "AI-powered browser extension that transforms overwhelming webpages into calm, focused, and accessible experiences.",
   "scripts": {
-    "dev": "vercel dev"
+    "dev": "vercel dev",
+    "test": "node --test tests/*.test.js",
+    "package:extension": "node scripts/package-extension.mjs"
   },
   "repository": {
     "type": "git",

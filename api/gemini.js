@@ -13,6 +13,10 @@ const RESPONSE_SCHEMA = {
         type: "STRING",
       },
     },
+    details: {
+      type: "ARRAY",
+      items: { type: "OBJECT", properties: { text: { type: "STRING" }, sourceIds: { type: "ARRAY", items: { type: "STRING" } } }, required: ["text", "sourceIds"] },
+    },
     nextStep: {
       type: "STRING",
     },
@@ -24,6 +28,7 @@ const RESPONSE_SCHEMA = {
     "title",
     "summary",
     "keyPoints",
+    "details",
     "nextStep",
     "calmingNote",
   ],
@@ -59,13 +64,12 @@ export async function generateSimplification(prompt) {
         responseSchema: RESPONSE_SCHEMA,
       },
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(18000),
   });
 
   if (!response.ok) {
-    const errorBody = await response.text();
     throw new Error(
-      `Gemini request failed with status ${response.status}: ${errorBody}`,
+      `Gemini request failed with status ${response.status}`,
     );
   }
 

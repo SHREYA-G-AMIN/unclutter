@@ -328,3 +328,43 @@
     transition: none !important;
   }
 }
+
+/* Focus Selection: keep original typography content and whitespace readable. */
+#unclutter-ai-overlay[data-reader-mode="selection"] {
+  overscroll-behavior: contain !important;
+}
+#unclutter-ai-overlay .unclutter-selection-meta {
+  color: var(--ai-close) !important;
+  font-size: 14px !important;
+}
+#unclutter-ai-overlay .unclutter-selection-size {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+  padding: 12px 0 !important;
+  color: var(--ai-heading) !important;
+  font-size: 14px !important;
+}
+#unclutter-ai-overlay .unclutter-selection-size input {
+  flex: 1 !important;
+  min-width: 100px !important;
+  accent-color: var(--btn-bg) !important;
+}
+#unclutter-ai-overlay .unclutter-selection-passage {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  font-family: inherit !important;
+  font-size: var(--selection-font-size,19px) !important;
+  line-height: 1.8 !important;
+  color: var(--ai-text) !important;
+  padding: 12px 0 !important;
+}
+#unclutter-ai-overlay .unclutter-selection-passage .unclutter-reader-segment {
+  font: inherit !important;
+  white-space: inherit !important;
+}
+#unclutter-ai-overlay :focus-visible {
+  outline: 2px solid var(--sage-bright) !important;
+  outline-offset: 3px !important;
+}
