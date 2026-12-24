@@ -82,4 +82,4 @@ The public beta processes page content on-device, sends no AI requests, and save
 | [**Shreya G Amin**](https://github.com/SHREYA-G-AMIN) | Extension logic, AI integration, backend and deployment |
 | [**Istha P. Jain**](https://github.com/Ishta-P-Jain) | Interface, accessibility, progressive reading and Calm Space |
 
-<sub>AI tools assisted during prototyping and debugging. The team reviewed, tested, and integrated the implementation.</sub>
+
