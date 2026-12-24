@@ -7,6 +7,8 @@
   const SUN_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"></circle><line x1="12" y1="2.5" x2="12" y2="4.5"></line><line x1="12" y1="19.5" x2="12" y2="21.5"></line><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"></line><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"></line><line x1="2.5" y1="12" x2="4.5" y2="12"></line><line x1="19.5" y1="12" x2="21.5" y2="12"></line><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"></line><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"></line></svg>`;
   const MOON_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.7 6.7 0 0 0 10.7 10.7z"></path></svg>`;
 
+  const pageConsent = UnclutterCore.createPageConsent(() => window.location.href);
+  let lastPageUrl = window.location.href;
   let currentTheme = "dark";
   let previousFocus = null;
   let pageSnapshot = null;
@@ -517,15 +519,39 @@
     }
   });
 
+  function revokePageConsent({ close = false } = {}) {
+    pageConsent.revoke();
+    // Already-transmitted requests cannot be recalled. Invalidate their result
+    // so closing/disable/navigation never reopens an AI reading window.
+    if (close || simplificationInProgress) closeOverlay();
+  }
+
+  function syncPageUrl() {
+    if (lastPageUrl !== window.location.href) {
+      lastPageUrl = window.location.href;
+      revokePageConsent({close:true});
+    }
+  }
+
+  function setPageConsent(enabled, expectedUrl) {
+    syncPageUrl();
+    if (!pageConsent.set(enabled,expectedUrl)) return false;
+    if (!enabled) revokePageConsent();
+    return true;
+  }
+
   function getPageState() {
+    syncPageUrl();
     const state = UnclutterPage.getState();
     return {...state, reader:{...readerState}, loading:simplificationInProgress,
+      aiConsent:pageConsent.enabled(),
       resultSource:currentResult?.source || (currentResult?.isFallback?"local":currentResult?"ai":null),
       error:readerError, metrics:{before:beforeMetrics,after:afterMetrics}};
   }
-  function activate(mode, consent) {
+  function activate(mode) {
     if (!UnclutterCore.MODES.includes(mode)) return false;
-    closeOverlay(); // restore source before extraction; also invalidates any older request
+    syncPageUrl();
+    closeOverlay(); // Restore source before extraction; also invalidates any older request.
     const requestId = ++activeRequestId;
     const page = UnclutterCore.extract(document);
     pageSnapshot = page;
@@ -533,11 +559,12 @@
     UnclutterPage.applyMode(mode);
     createOverlay();
     if (!page.text) {showError("No readable page content was found.");return true;}
-    if (consent !== true) {showResult(UnclutterCore.fallback(page));return true;}
+    if (!pageConsent.enabled()) {showResult(UnclutterCore.fallback(page));return true;}
     simplificationInProgress = true;
     chrome.runtime.sendMessage({type:"SIMPLIFY_CONTENT", consent:true, payload:{...page,mode}}, response => {
       const failed = Boolean(chrome.runtime.lastError);
-      if (requestId !== activeRequestId) return;
+      syncPageUrl();
+      if (requestId !== activeRequestId || !pageConsent.enabled()) return;
       simplificationInProgress = false;
       if (failed || !response?.ok || !response.data) {
         showResult(UnclutterCore.fallback(page,"unavailable"));
@@ -545,6 +572,17 @@
     });
     return true;
   }
+
+  // A new document starts without a grant. These events also revoke grants on
+  // same-document navigation (SPAs) and when a page enters the back/forward cache.
+  window.navigation?.addEventListener("navigate", event => {
+    if (event.destination.url !== window.location.href || !event.destination.sameDocument)
+      revokePageConsent();
+  });
+  window.navigation?.addEventListener("currententrychange",syncPageUrl);
+  window.addEventListener("popstate",syncPageUrl);
+  window.addEventListener("hashchange",syncPageUrl);
+  window.addEventListener("pagehide",()=>revokePageConsent({close:true}));
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) return false;
     switch(message.type) {
@@ -553,7 +591,8 @@
         sendResponse({ok:true,layers:currentResult && currentResult.source!=="selection"?UnclutterCore.layers(currentResult):[],
           details:currentResult?.details || [],sources:pageSnapshot?.blocks || [],
           truncated:Boolean(pageSnapshot?.truncated)}); break;
-      case "ACTIVATE_MODE": sendResponse({ok:activate(message.mode,message.consent)}); break;
+      case "SET_AI_CONSENT": sendResponse({ok:setPageConsent(message.enabled,message.url),aiConsent:pageConsent.enabled()}); break;
+      case "ACTIVATE_MODE": sendResponse({ok:activate(message.mode),aiConsent:pageConsent.enabled(),loading:simplificationInProgress}); break;
       case "FOCUS_SELECTION": sendResponse({ok:focusSelectedText(message.text,message.truncated)}); break;
       case "RESET": closeOverlay();sendResponse({ok:true});break;
       case "TOGGLE_DYSLEXIA_FONT": UnclutterPage.setDyslexiaFont(message.enabled);sendResponse({ok:true});break;

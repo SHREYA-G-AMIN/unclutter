@@ -91,3 +91,31 @@ test("Focus Selection caps large selections without cutting a surrogate in half"
   assert.equal(result.parts.join(""),result.text);
   assert.ok(result.parts.every(part=>!/[\uD800-\uDBFF]$/.test(part)));
 });
+
+test("Page AI consent persists within the same document until explicitly revoked",()=>{
+  let url="https://example.test/article";
+  const consent=C.createPageConsent(()=>url);
+  assert.equal(consent.enabled(),false);
+  assert.equal(consent.set(true,url),true);
+  assert.equal(consent.enabled(),true);
+  assert.equal(consent.enabled(),true);
+  assert.equal(consent.set(false,url),true);
+  assert.equal(consent.enabled(),false);
+});
+
+test("Page AI consent rejects stale URL grants and cannot carry to another document or route",()=>{
+  let url="https://example.test/article";
+  const consent=C.createPageConsent(()=>url);
+  assert.equal(consent.set(true,url),true);
+  const anotherTab=C.createPageConsent(()=>url);
+  assert.equal(anotherTab.enabled(),false);
+  url="https://example.test/new-article";
+  assert.equal(consent.set(true,"https://example.test/article"),false);
+  assert.equal(consent.enabled(),false);
+  url="https://example.test/article";
+  assert.equal(consent.enabled(),false);
+  consent.set(true,url);
+  consent.revoke(); // pagehide / navigation event
+  assert.equal(consent.enabled(),false);
+  assert.equal(consent.set("true",url),false);
+});

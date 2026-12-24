@@ -168,7 +168,7 @@ cd unclutter
 1. Open a normal article or content-heavy webpage.
 2. Select the Unclutter icon.
 3. Choose the wellness mode that matches how you are feeling.
-4. Local reading mode is the default. To use Gemini, explicitly enable AI for the current activation. Wait for Calm Reading Mode to appear.
+4. Local reading mode is the default. To use Gemini, explicitly enable AI for the current webpage (the choice stays enabled until navigation or manual disabling). Wait for Calm Reading Mode to appear.
 5. Read the simplified content or use the narration controls.
 6. Select **Reset to default** or close Calm Reading Mode to restore the webpage.
 
@@ -222,9 +222,9 @@ Unclutter includes accessibility controls designed to make reading more comforta
 ## Privacy
 
 The extension requests temporary page access when activated; it does not inject scripts into every website by default.
-Local mode processes the page in the browser without contacting the AI backend. If the user explicitly opts into AI for an activation,
+Local mode processes the page in the browser without contacting the AI backend. If the user explicitly opts into AI for the current webpage,
 the extracted text and title (up to 12,000 characters) are sent to the Unclutter backend and Gemini for simplification.
-Source URLs are not sent to the API. Extraction excludes form controls and hidden content where detected,
+The AI choice is held only in that live document, is cleared on navigation or reload, and is not saved in browser storage. Source URLs are not sent to the API. Extraction excludes form controls and hidden content where detected,
 but visible text can still contain private information: do not enable AI on sensitive pages.
 The API key remains server-side. AI responses are cached temporarily in worker memory; the old automatic
 hostname log is removed on upgrade. This is a development disclosure, not a final store privacy policy.

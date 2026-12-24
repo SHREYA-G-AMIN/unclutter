@@ -122,9 +122,28 @@
     }
     return {text,parts,truncated:text.length<value.length,wordCount:words(text)};
   }
+  // A grant belongs to one live document and exact URL. Never persist it to
+  // chrome.storage, and never turn a stale grant into permission on another page.
+  function createPageConsent(getUrl) {
+    let allowedUrl = null;
+    function enabled() {
+      if (allowedUrl !== getUrl()) allowedUrl = null;
+      return allowedUrl !== null;
+    }
+    return {
+      enabled,
+      set(value, expectedUrl) {
+        if (typeof value !== "boolean" || typeof expectedUrl !== "string" ||
+            expectedUrl !== getUrl()) return false;
+        allowedUrl = value ? expectedUrl : null;
+        return true;
+      },
+      revoke() { allowedUrl = null; },
+    };
+  }
   async function digest(value) {
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
   }
-  globalThis.UnclutterCore = { MODES, MAX_TEXT, words, visible, findMain, extract, complexity, measure, layers, fallback, selectionPassage, digest };
+  globalThis.UnclutterCore = { MODES, MAX_TEXT, words, visible, findMain, extract, complexity, measure, layers, fallback, selectionPassage, createPageConsent, digest };
 })();

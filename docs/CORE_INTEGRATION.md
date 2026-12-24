@@ -14,9 +14,10 @@ Use the current active tab ID, not a global storage key. With a user gesture, in
 
 | Message | Extra fields | Response |
 |---|---|---|
-| GET_PAGE_STATE | none | `{ok,mode,dyslexia,reader:{available,status,rate},loading,resultSource,error,metrics:{before,after}}` |
+| GET_PAGE_STATE | none | `{ok,mode,dyslexia,reader:{available,status,rate},loading,aiConsent,resultSource,error,metrics:{before,after}}` |
 | FOCUS_SELECTION | `text:string`, `truncated:boolean` | `{ok}`; opens original selected text in local-only reader; invalidates pending page response |
-| ACTIVATE_MODE | `mode`, `consent:boolean` | `{ok}`; latest mode wins, completion is observed by GET_PAGE_STATE |
+| SET_AI_CONSENT | `enabled:boolean`, `url:string` | `{ok,aiConsent}`; exact current URL and document only |
+| ACTIVATE_MODE | `mode` | `{ok,aiConsent,loading}`; reads the live document grant; latest mode wins |
 | GET_READING_LAYERS | none | `{ok,layers,details,sources,truncated}` |
 | RESET | none | `{ok}`; closes, invalidates in-flight response and restores owned DOM changes |
 | TOGGLE_DYSLEXIA_FONT | enabled | `{ok}` |
@@ -25,10 +26,16 @@ Use the current active tab ID, not a global storage key. With a user gesture, in
 | AI_READER_SET_SPEED | rate | `{ok}` |
 
 Allowed modes: `overwhelmed`, `cant-focus`, `eyes-hurt`, `sensory-overload`.
-Consent defaults to false/local. The existing popup consumes the checked consent per activation.
-Do not persist consent as blanket authorization for future pages. If designing a new checkbox,
-use `id="aiConsent"` and tell users that extracted page text and title will be sent to Gemini
-through the Unclutter backend. Make local mode available without an API call.
+Consent defaults to false/local. The popup updates it with SET_AI_CONSENT on a user
+checkbox change, using the captured document ID and exact page URL. Normal mode
+activations read the grant from the current content script rather than a stale popup
+checkbox; the checkbox stays enabled across modes, popup reopening and reader reset.
+Consent is held in document memory, never extension storage; navigation, reload,
+pagehide and disabling the checkbox revoke it. Disabling while AI is loading
+invalidates the result; it cannot recall text that was already sent.
+If designing a new checkbox, use `id="aiConsent"` and explain that extracted page text
+and title will be sent to Gemini through the Unclutter backend when a mode is activated.
+Make local mode available without an API call.
 
 ### Progressive reading
 

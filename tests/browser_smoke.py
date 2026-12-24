@@ -31,7 +31,9 @@ with sync_playwright() as p:
     source=page.evaluate("UnclutterCore.extract(document)")
     assert "Short heading" in source["text"] and "Keep short facts." in source["text"] and "Price 42" in source["text"], source
     for text in ["HIDDEN_SECRET","OTHER_SECRET","PRIVATE_FORM"]: assert text not in source["text"]
-    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'eyes-hurt',consent:false})")
+    assert not page.evaluate("dispatch({type:'GET_PAGE_STATE'}).aiConsent")
+    # A stale checkbox value on ACTIVATE_MODE must not grant permission.
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'eyes-hurt',consent:true})")
     assert page.locator("#unclutter-ai-overlay").is_visible()
     assert page.evaluate("requests.length") == 0
     assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).resultSource")=="local"
@@ -43,20 +45,26 @@ with sync_playwright() as p:
     assert page.evaluate("document.body.style.filter")=="contrast(1.1)"
     assert not page.locator("#unclutter-ai-overlay").count()
     assert page.locator("nav").is_visible()
-    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed',consent:true})")
+    assert page.evaluate("dispatch({type:'SET_AI_CONSENT',enabled:true,url:location.href}).ok")
+    assert page.evaluate("requests.length")==0
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed'})")
     assert page.evaluate("requests.length")==1
     assert page.evaluate("!('url' in requests[0].m.payload)")
     page.locator(".unclutter-ai-close").click()
     page.evaluate("requests[0].cb({ok:false})")
     assert not page.locator("#unclutter-ai-overlay").count(), "Closed overlay must not reappear"
-    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed',consent:true})")
-    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'cant-focus',consent:false})")
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).aiConsent")
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed'})")
+    assert page.evaluate("dispatch({type:'SET_AI_CONSENT',enabled:false,url:location.href}).ok")
+    assert not page.evaluate("dispatch({type:'GET_PAGE_STATE'}).aiConsent")
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'cant-focus'})")
     page.evaluate("requests[1].cb({ok:false})")
     assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).mode")=="cant-focus"
     assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).metrics.before.score")>=0
     # Selection mode preserves original text instead of summarizing, including
     # markup-shaped text. A queued AI callback must not replace the new reader.
-    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed',consent:true})")
+    assert page.evaluate("dispatch({type:'SET_AI_CONSENT',enabled:true,url:location.href}).ok")
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed'})")
     passage="<img src=x onerror=alert(1)> Original text.\n\n" + ("Preserve every word. " * 75) + "🐦"
     assert page.evaluate("(text)=>dispatch({type:'FOCUS_SELECTION',text}).ok",passage)
     assert page.locator(".unclutter-selection-passage").text_content()==passage
@@ -73,6 +81,13 @@ with sync_playwright() as p:
     page.keyboard.press("Escape")
     assert not page.locator("#unclutter-ai-overlay").count()
     assert page.locator("nav").is_visible()
+    assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).aiConsent")
+    page.evaluate("location.hash='different-page'")
+    assert not page.evaluate("dispatch({type:'GET_PAGE_STATE'}).aiConsent")
+    page.evaluate("location.hash=''")
+    assert not page.evaluate("dispatch({type:'GET_PAGE_STATE'}).aiConsent")
+    page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed'})")
+    assert page.evaluate("requests.length")==3
     assert not errors, errors
     print("Chromium DOM integration: extraction, consent, local fallback, metrics, reset, stale response handling and Focus Selection passed")
     browser.close()
