@@ -21,6 +21,7 @@
       <p>Select an option to adjust your browsing experience.</p>
     </div>
 
+    <label class="option-card consent-card"><input id="aiConsent" type="checkbox"> <strong>Use AI for this page</strong><small>Optional: sends extracted text and title to Gemini via Unclutter. Unchecked means local only.</small></label>
     <div class="state-grid">
       <button class="state-btn" data-state="overwhelmed">
         <span class="material-symbols-outlined icon icon-sage">water_drop</span>
@@ -74,7 +75,14 @@
       </div>
     </div>
 
-    <button id="resetBtn" class="reset-btn">
+    <section class="section profile-card"><h2 class="section-label">Reading profile</h2>
+<label>Text size <output id="profileValue">18 px</output><input id="profileSize" type="range" min="14" max="30" value="18"></label>
+<label>Density <select id="profileDensity"><option value="1.4">Compact</option><option value="1.7" selected>Comfortable</option><option value="2">Spacious</option></select></label>
+<label>Typeface <select id="profileFont"><option value="sans">Sans serif</option><option value="serif">Serif</option></select></label>
+<label>Reading width <select id="profileWidth"><option value="600">Narrow</option><option value="760" selected>Standard</option><option value="960">Wide</option></select></label></section>
+<p class="focus-hint">Select text and use Alt+Shift+U to focus on a passage.</p>
+<button id="openCalmSpace" class="reset-btn" type="button">Open Calm Space</button>
+<button id="resetBtn" class="reset-btn">
       Reset to default
     </button>
 
