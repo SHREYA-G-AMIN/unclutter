@@ -30,7 +30,10 @@ test("public beta ZIP contains only extension assets and disables external netwo
   assert.equal(manifest.host_permissions,undefined);
   assert.match(manifest.content_security_policy.extension_pages,/connect-src 'none'/);
   assert.deepEqual(manifest.permissions,["activeTab","scripting","storage","contextMenus"]);
-  for(const name of files.keys()) assert.match(name,/^(manifest\.json|(?:background|content|popup|icons|shared)\/[^/]+)$/);
+  for(const name of files.keys()) assert.match(name,/^(manifest\.json|(?:background|content|popup|icons|shared|dashboard)\/[^/]+)$/);
+  for(const file of ["dashboard/index.html","dashboard/dashboard.css","dashboard/dashboard.js"]) assert.ok(files.has(file),file);
+  assert.match(files.get("popup/popup.html").toString(),/AI is disabled in this build/);
+  assert.doesNotMatch(files.get("popup/popup.html").toString(),/Use AI for this page/);
   assert.doesNotMatch(files.get("popup/popup.html").toString(),/fonts\.googleapis\.com/);
   assert.doesNotMatch(files.get("background/background.js").toString(),/unclutter-lyart\.vercel\.app/);
   assert.doesNotMatch(files.get("popup/popup.html").toString(),/>water_drop<|>visibility_off<|>center_focus_strong<|>hearing</);

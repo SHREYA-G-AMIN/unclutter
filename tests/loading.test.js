@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { webcrypto } from "node:crypto";
 import "../shared/core.js";
 
 const code = readFileSync("content/ai.js", "utf8");
@@ -11,11 +12,13 @@ const ai = { title: "AI title", summary: "Summary", keyPoints: ["Point"], nextSt
 function setup() {
   const requests = [], intervals = new Map(), deadlines = new Map();
   let overlay = null, onMessage, now = 0, nextTimer = 0, mode = null;
+  const stored={theme:"dark"};
   function element() {
     const children = new Map();
     return {
       attributes: {}, dataset: {}, events: {}, classList: {remove(){}},
-      textContent: "", innerHTML: "",
+      textContent: "", innerHTML: "", style:{values:{},setProperty(k,v){this.values[k]=v;}},
+      append(){}, replaceChildren(){},
       setAttribute(k,v){this.attributes[k]=v;},
       removeAttribute(k){delete this.attributes[k];},
       addEventListener(k,fn){this.events[k]=fn;},
@@ -37,9 +40,10 @@ function setup() {
     UnclutterCore: {...UnclutterCore,extract:()=>page,measure:()=>({score:1})},
     UnclutterPage: {clearAll(){mode=null;}, applyMode(value){mode=value;},getState:()=>({mode})},
     document, window:{location:{href:url},addEventListener(){}},
+    location:new URL(url+"?private=example#section"), crypto:webcrypto,
     chrome:{runtime:{id:"test",onMessage:{addListener(fn){onMessage=fn;}},
       sendMessage(message,callback){requests.push({message,callback});}},
-      storage:{local:{get:(k,cb)=>cb({theme:"dark"})},onChanged:{addListener(){}}}},
+      storage:{local:{get:(k,cb)=>cb?cb({...stored}):Promise.resolve({...stored}),set:async values=>Object.assign(stored,values)},onChanged:{addListener(){}}}},
     performance:{now:()=>now},
     setInterval:(fn,ms)=>{intervals.set(++nextTimer,{fn,ms});return nextTimer;},
     clearInterval:id=>intervals.delete(id),
@@ -59,7 +63,7 @@ function setup() {
     for(const {fn} of intervals.values()) fn();
     for(const [id,timer] of deadlines) if(now>=timer.ms) {deadlines.delete(id);timer.fn();}
   }
-  return {start,dispatch,advance,requests,intervals,deadlines,
+  return {start,dispatch,advance,requests,intervals,deadlines,stored,
     overlay:()=>overlay,state:()=>dispatch({type:"GET_PAGE_STATE"})};
 }
 
@@ -120,4 +124,30 @@ test("local-only reading never starts the loader or sends an AI request",()=>{
   assert.equal(b.state().resultSource,"local");
   assert.equal(b.state().loading,false);
   assert.equal(b.intervals.size+b.deadlines.size+b.requests.length,0);
+});
+
+test("progressive reading advances within bounds and saves explicit local progress",async()=>{
+  const b=setup();
+  b.dispatch({type:"ACTIVATE_MODE",mode:"cant-focus"});
+  const content=b.overlay().querySelector(".unclutter-ai-content");
+  assert.equal(content.querySelector(".stage-status").textContent,"Stage 1 of 3");
+  assert.equal(content.querySelector(".stage-prev").disabled,true);
+  content.querySelector(".stage-prev").onclick();
+  assert.equal(content.querySelector(".stage-status").textContent,"Stage 1 of 3");
+  content.querySelector(".stage-next").onclick();
+  assert.equal(content.querySelector(".stage-status").textContent,"Stage 2 of 3");
+  assert.equal(b.stored.savedReads,undefined);
+  await content.querySelector(".save-read").onclick();
+  assert.equal(b.stored.savedReads.length,1);
+  assert.equal(b.stored.savedReads[0].stage,1);
+  assert.equal(b.stored.savedReads[0].url,"https://example.test/article");
+  assert.equal(b.stored.savedReads[0].layers.length,3);
+  assert.equal(b.requests.length,0);
+  content.querySelector(".stage-next").onclick();
+  content.querySelector(".stage-next").onclick();
+  assert.equal(content.querySelector(".stage-status").textContent,"Stage 3 of 3");
+  assert.equal(content.querySelector(".stage-next").disabled,true);
+  await content.querySelector(".save-read").onclick();
+  assert.equal(b.stored.savedReads.length,1);
+  assert.equal(b.stored.savedReads[0].stage,2);
 });

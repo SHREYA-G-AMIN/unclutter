@@ -191,7 +191,7 @@
     }
 
     setReaderState({
-      available: Boolean(currentResult),
+      available: Boolean(currentResult) && (!requiresLocalVoice() || Boolean(selectionVoice())),
       status: "idle",
     });
   }
@@ -523,7 +523,7 @@
       const body=q(".stage-body");body.replaceChildren();
       readerSegments=layer.items.filter(Boolean).map((text,index)=>({text:String(text),index}));
       for(const segment of readerSegments){const p=document.createElement("p"),span=document.createElement("span");span.className="unclutter-reader-segment";span.dataset.readerIndex=String(segment.index);span.textContent=segment.text;p.append(span);body.append(p);}
-      if(stage===2) for(const detail of result.details||[]){for(const id of detail.sourceIds||[]){const source=pageSnapshot?.blocks.find(b=>b.id===id);if(!source)continue;const d=document.createElement("details"),s=document.createElement("summary"),p=document.createElement("p");s.textContent="Source excerpt";p.textContent=source.text;d.append(s,p);body.append(d);}}
+      if(stage===layers.length-1) for(const detail of result.details||[]){for(const id of detail.sourceIds||[]){const source=pageSnapshot?.blocks.find(b=>b.id===id);if(!source)continue;const d=document.createElement("details"),s=document.createElement("summary"),p=document.createElement("p");s.textContent="Source excerpt";p.textContent=source.text;d.append(s,p);body.append(d);}}
       q(".stage-prev").disabled=stage===0;q(".stage-next").disabled=stage===layers.length-1;
       // Measure only the currently displayed reading content, excluding UI controls.
       afterMetrics=UnclutterCore.measure(document,body);
@@ -531,8 +531,8 @@
       if(beforeMetrics){for(const key of ["score","words","links","media","animations","clutter"]){const p=document.createElement("p");p.textContent=`${key}: ${beforeMetrics[key]} → ${afterMetrics[key]}`;metrics.append(p);}const p=document.createElement("p");p.textContent="Original page vs current reading stage. Heuristic, not a health measure.";metrics.append(p);}
       publishReaderState();
     }
-    q(".stage-prev").onclick=()=>{stage--;renderStage();};q(".stage-next").onclick=()=>{stage++;renderStage();};
-    q(".save-read").onclick=async()=>{const button=q(".save-read");button.disabled=true;try{const {savedReads=[]}=await chrome.storage.local.get("savedReads");const url=location.origin+location.pathname;const entry={id:crypto.randomUUID(),url,title:result.title,layers,stage,savedAt:Date.now()};await chrome.storage.local.set({savedReads:[entry,...savedReads.filter(x=>x.url!==url)].slice(0,50)});q(".save-status").textContent="Saved locally with current stage. URL query and fragment excluded.";}catch{q(".save-status").textContent="Unable to save article.";}finally{button.disabled=false;}};
+    q(".stage-prev").onclick=()=>{if(stage>0){stage--;renderStage();}};q(".stage-next").onclick=()=>{if(stage<layers.length-1){stage++;renderStage();}};
+    q(".save-read").onclick=async()=>{const button=q(".save-read");button.disabled=true;try{const {savedReads=[]}=await chrome.storage.local.get("savedReads");const url=location.origin+location.pathname;const entry={id:crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join(""),url,title:result.title,layers,stage,savedAt:Date.now()};await chrome.storage.local.set({savedReads:[entry,...savedReads.filter(x=>x.url!==url)].slice(0,50)});q(".save-status").textContent="Saved locally with current stage. URL query and fragment excluded.";}catch{q(".save-status").textContent="Unable to save article.";}finally{button.disabled=false;}};
     wireReaderControls(content);
     renderStage();
   }

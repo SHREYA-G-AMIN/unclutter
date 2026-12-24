@@ -146,6 +146,10 @@ unclutter/
 
 See [Core integration handoff](docs/CORE_INTEGRATION.md) for the new consent flow, message contracts, quota setup, testing and packaging. The v1.0 upgrade is under development.
 
+## Progressive reading and Calm Space
+
+The reader now presents the essential idea, key points, and details in three stages. The popup's reading profile controls size, spacing, typeface and width. Select **Save to Calm Space** to store the reading stages and current stage locally, then open the library from the popup to resume, search or delete saved articles. Saving is explicit; there is no automatic browsing history.
+
 ## Focus Selection
 
 Need to read only a specific paragraph? Highlight non-editable text on a normal webpage,

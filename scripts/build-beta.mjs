@@ -12,7 +12,7 @@ function collect(relative) {
     else if (item.isFile()) files.set(name,readFileSync(path.join(root,name)));
   }
 }
-for (const dir of ["background","content","popup","icons","shared"]) collect(dir);
+for (const dir of ["background","content","popup","icons","shared","dashboard"]) collect(dir);
 const manifest = JSON.parse(readFileSync(path.join(root,"manifest.json"),"utf8"));
 delete manifest.host_permissions;
 manifest.name = "Unclutter — Local Beta";
@@ -27,6 +27,8 @@ function replace(name,from,to) {
 }
 replace("shared/core.js","const AI_ENABLED = true;","const AI_ENABLED = false;");
 replace("background/background.js",'const API_BASE_URL = "https://unclutter-lyart.vercel.app";','const API_BASE_URL = "";');
+// Replace the development-only AI prompt with honest local-beta copy.
+replace("popup/popup.html", /<label class="option-card consent-card">[\s\S]*?<\/label>/, '<div class="option-card consent-card"><strong>Local beta</strong><small>Page text stays on your device. AI is disabled in this build.</small><input id="aiConsent" type="checkbox" hidden disabled aria-label="AI unavailable"></div>');
 // The development popup uses Google Fonts. The beta is offline by design.
 replace("popup/popup.html",/\s*<link href="https:\/\/fonts\.googleapis\.com\/[^"]+" rel="stylesheet" \/>/g,"");
 for (const [name,glyph] of [["light_mode","☀"],["water_drop","◌"],["visibility_off","◐"],["center_focus_strong","◎"],["hearing","≈"]]) {

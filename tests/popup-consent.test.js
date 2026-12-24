@@ -51,7 +51,7 @@ function browser() {
   };
   async function popup() {
     const elements=new Map();
-    const ids=["status","readerPlayPause","readerStop","readerSpeed","readerStatus","themeToggle","themeIcon","dyslexiaFont","aiConsent","resetBtn"];
+    const ids=["status","readerPlayPause","readerStop","readerSpeed","readerStatus","themeToggle","themeIcon","dyslexiaFont","aiConsent","resetBtn","profileSize","profileDensity","profileFont","profileWidth","profileValue","openCalmSpace"];
     ids.forEach(id=>elements.set(id,mockElement()));
     const mode=mockElement();mode.dataset.state="overwhelmed";
     const document={getElementById:id=>elements.get(id),querySelectorAll:()=>[mode],body:mockElement()};
