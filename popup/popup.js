@@ -11,6 +11,9 @@ const dyslexiaFont = document.getElementById("dyslexiaFont");
 let activating = false;
 let refreshVersion = 0;
 let displayedPage = null;
+// Public beta has no API host permission; the development build retains AI.
+const installedManifest = chrome.runtime?.getManifest?.();
+const aiAvailable = !installedManifest || Boolean(installedManifest.host_permissions?.length);
 
 // Consent lives in the current document, not the popup or extension storage.
 // The checkbox reflects the document grant whenever the popup is reopened.
@@ -23,7 +26,10 @@ if (!consentBox) {
   consentBox = document.createElement("input");
   consentBox.type = "checkbox";
   consentBox.id = "aiConsent";
-  label.append(consentBox, document.createTextNode(" Use AI for this page (sends extracted text and title to Gemini via Unclutter). Remembered until you leave or uncheck."));
+  if (!aiAvailable) consentBox.hidden = true;
+  label.append(consentBox, document.createTextNode(aiAvailable
+    ? " Use AI for this page (sends extracted text and title to Gemini via Unclutter). Remembered until you leave or uncheck."
+    : "Local beta · Page text stays on your device."));
   document.querySelector(".state-grid").before(label);
 }
 consentBox.checked = false;
@@ -79,7 +85,7 @@ async function sendToContent(message,{inject=false,bindConsent=false}={}) {
 function updateBusy(value) {
   activating=value;
   refreshVersion++;
-  consentBox.disabled=value;
+  consentBox.disabled=value || !aiAvailable;
   modeButtons.forEach(button=>button.disabled=value);
   dyslexiaFont.disabled=value;
 }
@@ -91,7 +97,7 @@ function updateReaderControls(state = {}, source = null) {
   readerSpeed.disabled = !available;
   readerSpeed.value = String(Number(state.rate)||1);
   readerPlayPause.textContent = mode==="speaking"?"Pause":mode==="paused"?"Resume":"Play";
-  readerStatus.textContent = !available?(source==="selection"?"No on-device voice available.":"Simplify a page to enable controls."):mode==="speaking"?"Reading content…":mode==="paused"?"Reading paused.":"Ready to read.";
+  readerStatus.textContent = !available?(source==="selection" || (!aiAvailable && source==="local")?"No on-device voice available.":"Simplify a page to enable controls."):mode==="speaking"?"Reading content…":mode==="paused"?"Reading paused.":"Ready to read.";
 }
 async function refreshState() {
   if(activating) return;
@@ -103,7 +109,7 @@ async function refreshState() {
     if(activating || ticket!==refreshVersion || currentTab?.id!==tab?.id || currentTab?.url!==tab?.url) return;
     displayedPage=tab?{id:tab.id,url:tab.url}:null;
     consentBox.checked=state?.aiConsent===true;
-    consentBox.disabled=false;
+    consentBox.disabled=!aiAvailable;
     modeButtons.forEach(button=>button.disabled=false);
     updateReaderControls(state?.reader,state?.resultSource);
     modeButtons.forEach(button=>button.classList.toggle("active",button.dataset.state===state?.mode));
@@ -115,14 +121,14 @@ async function refreshState() {
     if(ticket!==refreshVersion || activating) return;
     displayedPage=null;
     consentBox.checked=false;
-    consentBox.disabled=false;
+    consentBox.disabled=!aiAvailable;
     modeButtons.forEach(button=>button.disabled=false);
     statusEl.textContent="Unable to read this page. Reopen the popup and try again.";
   }
 }
 
 consentBox.addEventListener("change",async ()=>{
-  if(activating) return;
+  if(activating || !aiAvailable) return;
   const enabled=consentBox.checked;
   updateBusy(true);
   try {
@@ -170,7 +176,7 @@ document.getElementById("resetBtn").addEventListener("click",async()=>{
 function applyTheme(theme) {
   const isLight=theme==="light";
   document.body.classList.toggle("light-theme",isLight);
-  themeIconEl.textContent=isLight?"dark_mode":"light_mode";
+  themeIconEl.textContent=aiAvailable?(isLight?"dark_mode":"light_mode"):(isLight?"☾":"☀");
 }
 chrome.storage.local.get("theme",({theme})=>applyTheme(theme));
 chrome.storage.onChanged.addListener((changes,area)=>{

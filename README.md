@@ -2,6 +2,15 @@
 
 **Unclutter is a browser extension that transforms overwhelming webpages into calmer, focused and more accessible reading experiences.**
 
+## Public beta
+
+Unclutter's public local-only beta is designed for a manual Chrome or Edge installation.
+Build the downloadable package and static project page with `npm run build:beta`. The
+output ZIP is located at `public/downloads/unclutter-beta.zip`. The beta omits the backend
+host permission and remote fonts, refuses AI consent and uses only on-device narration voices.
+The development extension keeps experimental opt-in AI; see the privacy notice and deployment
+gate before enabling AI for public users.
+
 ## Problem Statement
 
 Students constantly receive advice to be more productive, build habits and optimize every minute. During exams or project deadlines, this pressure often leads to burnout, guilt and declining mental well-being.

@@ -15,7 +15,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type !== "SIMPLIFY_CONTENT") return false;
-  if (sender.id !== chrome.runtime.id || !sender.tab?.id || message.consent !== true) {
+  if (!UnclutterCore.AI_ENABLED || sender.id !== chrome.runtime.id || !sender.tab?.id || message.consent !== true) {
     sendResponse({ok:false,error:"AI requires explicit consent."});
     return false;
   }

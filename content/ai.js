@@ -38,6 +38,10 @@
       .replaceAll("'", "&#039;");
   }
 
+  function requiresLocalVoice() {
+    return !UnclutterCore.AI_ENABLED || currentResult?.source === "selection";
+  }
+
   function selectionVoice() {
     const voices = window.speechSynthesis?.getVoices().filter(v => v.localService) || [];
     const language = document.documentElement.lang?.toLowerCase().split("-")[0];
@@ -104,7 +108,7 @@
 
     const segment = readerSegments[currentSegmentIndex];
     const utterance = new SpeechSynthesisUtterance(segment.text);
-    if (currentResult?.source === "selection") {
+    if (requiresLocalVoice()) {
       const voice = selectionVoice();
       if (!voice) {setReaderState({available:false,status:"idle"});return;}
       utterance.voice = voice;
@@ -150,7 +154,7 @@
   }
 
   function getReaderStatusLabel() {
-    if (currentResult?.source === "selection" && !readerState.available) return "No on-device voice is available. You can still read the passage.";
+    if (currentResult && requiresLocalVoice() && !readerState.available) return "No on-device voice is available. You can still read the passage.";
     if (!readerState.available) return "Simplify the page to enable reading.";
     if (readerState.status === "speaking") return "Reading content…";
     if (readerState.status === "paused") return "Reading paused.";
@@ -498,7 +502,7 @@
     readerError = null;
     prepareReaderSegments(result);
     readerState = {
-      available: true,
+      available: !requiresLocalVoice() || Boolean(selectionVoice()),
       status: "idle",
       rate: readerState.rate,
     };
@@ -675,7 +679,7 @@
     }
   },true);
   window.speechSynthesis?.addEventListener("voiceschanged",()=>{
-    if(currentResult?.source==="selection" && readerState.status==="idle")
+    if(currentResult && requiresLocalVoice() && readerState.status==="idle")
       setReaderState({available:Boolean(selectionVoice())});
   });
   publishReaderState();

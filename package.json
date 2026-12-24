@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vercel dev",
     "test": "node --test tests/*.test.js",
-    "package:extension": "node scripts/package-extension.mjs"
+    "package:extension": "node scripts/package-extension.mjs",
+    "build:beta": "node scripts/build-beta.mjs"
   },
   "repository": {
     "type": "git",

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4eb">
+  <meta name="description" content="Unclutter is a browser extension for quieter, more focused reading. Download the free local beta for Chrome and Edge.">
+  <title>Unclutter — A little less noise.</title>
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <header class="nav wrap">
+    <a class="brand" href="/" aria-label="Unclutter home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>unclutter<span class="brand-period">.</span></a>
+    <nav aria-label="Main navigation"><a href="#features">Features</a><a href="#install">Install</a><a href="/privacy">Privacy</a></nav>
+    <a class="nav-source" href="https://github.com/SHREYA-G-AMIN/unclutter">GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="status-dot"></span> FREE LOCAL BETA · CHROME &amp; EDGE</p>
+        <h1>A little less<br> <em>noise.</em></h1>
+        <p class="lede">Make overwhelming webpages easier to read. A quieter view, fewer distractions, and space to focus on what matters.</p>
+        <div class="actions">
+          <a class="button primary" href="/downloads/unclutter-beta.zip" download>Download free beta <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="#install">How to install <span aria-hidden="true">↘</span></a>
+        </div>
+        <p class="fine">No account. No AI requests in the public beta. Your selected text stays in your browser.</p>
+      </div>
+      <div class="demo" id="demo" data-calm="true">
+        <div class="demo-top">
+          <span class="demo-caption">Interactive example</span>
+          <div class="demo-switch" role="group" aria-label="Reading view">
+            <button type="button" id="original-view" aria-pressed="false">Original</button>
+            <button type="button" id="calm-view" aria-pressed="true">Calm view</button>
+          </div>
+        </div>
+        <div class="browser-frame">
+          <div class="browser-bar"><div class="window-dots" aria-hidden="true"><i></i><i></i><i></i></div><span class="address">Reading example</span><span aria-hidden="true">⋯</span></div>
+          <div class="browser-body">
+            <div class="example-page">
+              <div class="example-head"><b>READING JOURNAL</b><span>Today&nbsp;&nbsp; Articles&nbsp;&nbsp; Topics</span></div>
+              <div class="example-layout">
+                <article>
+                  <p class="article-tag">WELLBEING · READING</p>
+                  <h2>A small guide to focused reading</h2>
+                  <p>When a webpage feels overwhelming, start with the part you need. You do not have to read everything at once.</p>
+                  <h3>Create some space</h3>
+                  <p>Reduce distracting movement and separate the important text from the surrounding content.</p>
+                  <h3>Take one step</h3>
+                  <p>Read one section, then take a pause before continuing.</p>
+                </article>
+                <aside aria-label="Example distractions"><div><b>More to explore</b><div class="fake-line"></div><div class="fake-line short"></div></div><div class="example-card"><b>Don't miss out!</b><p>Get updates from the reading journal.</p><span>Subscribe</span></div><div><b>Popular articles</b><div class="fake-line"></div><div class="fake-line short"></div><div class="fake-line"></div></div></aside>
+              </div>
+            </div>
+            <div class="demo-backdrop">
+              <div class="reader-card">
+                <div class="reader-top"><span>✳ &nbsp; BASIC CALM MODE</span><button id="demo-close" type="button" aria-label="Close calm view">×</button></div>
+                <h2>A small guide to focused reading</h2>
+                <p>Start with the part you need. You do not have to read everything at once.</p>
+                <h3>What matters</h3>
+                <ul><li>Reduce distracting movement.</li><li>Separate important text from surrounding content.</li><li>Read one section, then pause.</li></ul>
+                <div class="next-step"><strong>Your next step</strong><p>Read one point at a time, at your own pace.</p></div>
+                <p class="reader-note">Local reading view · No AI requests</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-foot">Illustrative preview of the original page and Unclutter's floating reader.</p>
+      </div>
+    </section>
+    <section class="features wrap" id="features">
+      <div class="section-heading"><h2>Read your way.</h2><p>Tools to make the page fit your needs, not the other way around.</p></div>
+      <div class="feature-grid">
+        <article><span class="feature-icon" aria-hidden="true">◌</span><h3>Four calm modes</h3><p>Choose a mode to reduce visual clutter, highlight the main content or soften distracting media.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">◎</span><h3>Focus selection</h3><p>Highlight a passage and open only the selected text in a clean, adjustable reader.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">≈</span><h3>Read aloud</h3><p>Listen with an available on-device voice, change the speed, and follow the highlighted text.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">◐</span><h3>Eye comfort</h3><p>Adjust contrast-friendly light and dark themes, text settings, screen dimming and warmth.</p></article>
+      </div>
+      <div class="beta-note"><strong>About this beta</strong><p>The public build extracts and displays readable text locally. Gemini-powered simplification is part of the development project and is not enabled in this download.</p></div>
+    </section>
+    <section class="install wrap" id="install">
+      <div><p class="eyebrow">INSTALL UNCLUTTER</p><h2>Ready for a calmer page?</h2><p>Try the unpacked beta in a Chromium-based desktop browser. This is a manual install until the Chrome Web Store release.</p><a class="button primary" href="/downloads/unclutter-beta.zip" download>Download extension ZIP <span aria-hidden="true">↓</span></a></div>
+      <ol class="steps">
+        <li><span>1</span><div><h3>Download and extract</h3><p>Unzip the download into its own folder. The folder should contain <code>manifest.json</code>.</p></div></li>
+        <li><span>2</span><div><h3>Open your extensions page</h3><p>Type <code>chrome://extensions</code> or <code>edge://extensions</code> in your browser address bar.</p></div></li>
+        <li><span>3</span><div><h3>Enable Developer mode</h3><p>Select <strong>Load unpacked</strong> and choose the extracted folder.</p></div></li>
+        <li><span>4</span><div><h3>Try it on a normal webpage</h3><p>Pin Unclutter, open an article, and select a calm mode. Close the reader to restore the page.</p></div></li>
+      </ol>
+    </section>
+  </main>
+  <footer class="wrap footer"><div><a class="brand" href="/">unclutter<span class="brand-period">.</span></a><p>Built by Shreya G Amin &amp; Istha P. Jain.</p></div><div><a href="/privacy">Privacy policy</a><a href="https://github.com/SHREYA-G-AMIN/unclutter">Source code</a><a href="https://github.com/SHREYA-G-AMIN/unclutter/issues">Report an issue</a></div></footer>
+  <script src="/demo.js" defer></script>
+</body>
+</html>

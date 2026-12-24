@@ -2,6 +2,7 @@
 (() => {
   const MODES = ["overwhelmed", "cant-focus", "eyes-hurt", "sensory-overload"];
   const MAX_TEXT = 12000;
+  const AI_ENABLED = true; // The public beta build replaces this with false.
   const EXCLUDED = [
     "script", "style", "noscript", "template", "nav", "aside", "footer",
     "form", "input", "textarea", "select", "button", "[contenteditable]",
@@ -137,6 +138,7 @@
       set(value, expectedUrl) {
         if (typeof value !== "boolean" || typeof expectedUrl !== "string" ||
             expectedUrl !== getUrl()) return false;
+        if (value && !AI_ENABLED) return false;
         allowedUrl = value ? expectedUrl : null;
         return true;
       },
@@ -147,5 +149,5 @@
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
     return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
   }
-  globalThis.UnclutterCore = { MODES, MAX_TEXT, words, visible, findMain, extract, complexity, measure, layers, fallback, selectionPassage, createPageConsent, digest };
+  globalThis.UnclutterCore = { MODES, MAX_TEXT, AI_ENABLED, words, visible, findMain, extract, complexity, measure, layers, fallback, selectionPassage, createPageConsent, digest };
 })();
