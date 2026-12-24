@@ -21,6 +21,8 @@
   let currentSegmentIndex = 0;
   let simplificationInProgress = false;
   let activeRequestId = 0;
+  let loadingInterval = null;
+  let loadingDeadline = null;
   let readerState = {
     available: false,
     status: "idle",
@@ -269,7 +271,7 @@
 
   function closeOverlay() {
     activeRequestId += 1;
-    simplificationInProgress = false;
+    stopLoadingFeedback();
     const overlay = document.getElementById(OVERLAY_ID);
     overlay?.remove();
     stopReader({clearResult:true});
@@ -318,8 +320,17 @@
           &times;
         </button>
         <div class="unclutter-ai-content">
-          <div class="unclutter-ai-loader"></div>
-          <p>Creating a calmer version of this page…</p>
+          <div class="unclutter-loading">
+            <div class="unclutter-loading-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h1>Preparing your reading view</h1>
+            <div class="unclutter-loading-track" role="progressbar" aria-label="Preparing AI reading view"><span></span></div>
+            <div class="unclutter-loading-meta">
+              <span id="unclutter-loading-stage">Reading webpage…</span>
+              <span id="unclutter-loading-elapsed" aria-hidden="true">0s</span>
+            </div>
+            <p class="unclutter-loading-hint" id="unclutter-loading-hint" role="status">One moment while we prepare your content.</p>
+            <button id="unclutter-use-local" type="button">Read basic version now</button>
+          </div>
         </div>
       </div>
     `;
@@ -338,6 +349,46 @@
       applyTheme(stored[THEME_KEY]),
     );
     return overlay;
+  }
+
+  function stopLoadingFeedback() {
+    simplificationInProgress = false;
+    clearInterval(loadingInterval);
+    clearTimeout(loadingDeadline);
+    loadingInterval = null;
+    loadingDeadline = null;
+  }
+
+  function startLoadingFeedback(overlay, page, requestId) {
+    simplificationInProgress = true;
+    overlay.setAttribute("aria-busy", "true");
+    const started = performance.now();
+    const stage = overlay.querySelector("#unclutter-loading-stage");
+    const elapsed = overlay.querySelector("#unclutter-loading-elapsed");
+    const hint = overlay.querySelector("#unclutter-loading-hint");
+    stage.textContent = "Page text ready · Preparing AI view";
+    hint.textContent = "Checking for a saved result or simplifying the page with AI.";
+
+    // Keep the timer truthful; there is no model-provided percent or ETA.
+    loadingInterval = setInterval(() => {
+      const seconds = Math.floor((performance.now() - started) / 1000);
+      elapsed.textContent = seconds + "s";
+      if (seconds >= 8 && !hint.dataset.slow) {
+        hint.dataset.slow = "true";
+        hint.textContent = "Still working. You can switch to the basic reading view at any time.";
+      }
+    }, 250);
+
+    const finishLocally = (reason) => {
+      syncPageUrl();
+      if (requestId !== activeRequestId || !simplificationInProgress) return;
+      // An already-sent request may continue, but its response cannot replace this view.
+      activeRequestId += 1;
+      showResult(UnclutterCore.fallback(page, reason));
+    };
+    overlay.querySelector("#unclutter-use-local").addEventListener("click", () => finishLocally("waiting"));
+    // The worker's network timeout is 25s; allow a little extra for messaging/cache.
+    loadingDeadline = setTimeout(() => finishLocally("unavailable"), 30000);
   }
 
   function readerControls() {
@@ -438,6 +489,7 @@
   }
 
   function showResult(result) {
+    stopLoadingFeedback();
     const overlay =
       document.getElementById(OVERLAY_ID) || createOverlay();
 
@@ -494,6 +546,7 @@
   }
 
   function showError(message) {
+    stopLoadingFeedback();
     const overlay =
       document.getElementById(OVERLAY_ID) || createOverlay();
 
@@ -557,15 +610,14 @@
     pageSnapshot = page;
     beforeMetrics = UnclutterCore.measure(document);
     UnclutterPage.applyMode(mode);
-    createOverlay();
+    const overlay = createOverlay();
     if (!page.text) {showError("No readable page content was found.");return true;}
     if (!pageConsent.enabled()) {showResult(UnclutterCore.fallback(page));return true;}
-    simplificationInProgress = true;
+    startLoadingFeedback(overlay, page, requestId);
     chrome.runtime.sendMessage({type:"SIMPLIFY_CONTENT", consent:true, payload:{...page,mode}}, response => {
       const failed = Boolean(chrome.runtime.lastError);
       syncPageUrl();
       if (requestId !== activeRequestId || !pageConsent.enabled()) return;
-      simplificationInProgress = false;
       if (failed || !response?.ok || !response.data) {
         showResult(UnclutterCore.fallback(page,"unavailable"));
       } else showResult({...response.data,source:"ai",truncated:page.truncated});

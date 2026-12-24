@@ -38,6 +38,7 @@ Users can choose from four wellness modes:
 * Light and dark themes
 * Page restoration and reset controls
 * Cached AI responses for faster repeated requests
+* Animated, indeterminate AI loading feedback with elapsed time and an immediate Basic Calm Mode option
 * Basic Calm Mode when the AI service is unavailable
 
 ## How It Works
@@ -59,7 +60,7 @@ Users can choose from four wellness modes:
 9. Unclutter displays the result inside Calm Reading Mode.
 10. The user can read the simplified version or listen using the narration controls.
 
-If Gemini is unavailable, Unclutter switches to Basic Calm Mode and creates a simple local version from the extracted webpage content.
+While an opted-in AI request is pending, Unclutter displays moving loading feedback and elapsed time without guessing a completion percentage. The user can choose **Read basic version now** instead of waiting. If the AI is unavailable or the reader has waited 30 seconds for a response, it automatically shows a simple local version from the extracted webpage content.
 
 ## Technology Stack
 

@@ -24,6 +24,8 @@ with sync_playwright() as p:
       storage:{local:{get:(k,cb)=>cb({theme:'dark'}),set:()=>{}},onChanged:{addListener:()=>{}}}};
       window.dispatch=(m)=>{let r; for(const listener of listeners) listener(m,{id:'test'},x=>r=x);return r;};
     }""")
+    page.add_style_tag(content="@keyframes fixture-motion { to { transform: translateX(1px); } } main { animation: fixture-motion 1s infinite; }")
+    assert page.locator("main").evaluate("el=>getComputedStyle(el).animationName") == "fixture-motion"
     for f in ["content/content.css","content/ai.css"]:
         page.add_style_tag(path=str(root/f))
     for f in ["shared/core.js","content/content.js","content/ai.js"]:
@@ -50,6 +52,17 @@ with sync_playwright() as p:
     page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'overwhelmed'})")
     assert page.evaluate("requests.length")==1
     assert page.evaluate("!('url' in requests[0].m.payload)")
+    # Host motion stays disabled, but the reader's loading feedback moves.
+    assert page.locator("#unclutter-ai-overlay").get_attribute("aria-busy") == "true"
+    assert page.locator(".unclutter-loading-track span").evaluate("el=>getComputedStyle(el).animationName") == "unclutter-progress"
+    assert page.locator(".unclutter-loading-dots span").first.evaluate("el=>getComputedStyle(el).animationName") == "unclutter-breathe"
+    assert page.locator("main").evaluate("el=>getComputedStyle(el).animationName") == "none"
+    page.wait_for_function("document.querySelector('#unclutter-loading-elapsed').textContent !== '0s'")
+    assert page.get_by_role("progressbar").get_attribute("aria-valuenow") is None
+    page.emulate_media(reduced_motion="reduce")
+    assert page.locator(".unclutter-loading-track span").evaluate("el=>getComputedStyle(el).animationName") == "none"
+    assert page.locator(".unclutter-loading-dots span").first.evaluate("el=>getComputedStyle(el).animationName") == "none"
+    page.emulate_media(reduced_motion="no-preference")
     page.locator(".unclutter-ai-close").click()
     page.evaluate("requests[0].cb({ok:false})")
     assert not page.locator("#unclutter-ai-overlay").count(), "Closed overlay must not reappear"

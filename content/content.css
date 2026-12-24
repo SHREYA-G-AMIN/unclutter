@@ -10,7 +10,9 @@
   transition: opacity 0.2s ease, filter 0.2s ease;
 }
 
-.unclutter-no-animation, .unclutter-no-animation * {
+/* Calm the host page, not Unclutter's own reader and loading feedback. */
+.unclutter-no-animation,
+.unclutter-no-animation :not([data-unclutter-ui], [data-unclutter-ui] *) {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;

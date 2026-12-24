@@ -93,7 +93,9 @@
       keyPoints: keyPoints.length ? keyPoints : [summary],
       details: blocks.slice(6,10).map(b=>({text:b.text.slice(0,600), sourceIds:[b.id]})),
       nextStep:"Read one point at a time, at your own pace.",
-      calmingNote: reason === "local" ? "Local reading mode — no page text was sent to AI." : "AI is unavailable. A local extract is shown instead.",
+      calmingNote: reason === "local" ? "Local reading mode — no page text was sent to AI." :
+        reason === "waiting" ? "Basic reading mode selected without waiting for AI. An AI request may already have been sent." :
+        "AI is unavailable or took too long. A local extract is shown instead.",
       isFallback:true, source:"local", truncated: Boolean(page.truncated) };
   }
   // Bound selected text without rephrasing it. Speech segments concatenate to
