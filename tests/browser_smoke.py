@@ -37,6 +37,16 @@ with sync_playwright() as p:
     # A stale checkbox value on ACTIVATE_MODE must not grant permission.
     page.evaluate("dispatch({type:'ACTIVATE_MODE',mode:'eyes-hurt',consent:true})")
     assert page.locator("#unclutter-ai-overlay").is_visible()
+    # The source page remains visible through a lightly blurred, translucent
+    # backdrop. The reader content itself must stay crisp in both themes.
+    overlay = page.locator("#unclutter-ai-overlay")
+    assert overlay.evaluate("el=>getComputedStyle(el).backdropFilter").startswith("blur(5px)")
+    assert overlay.evaluate("el=>getComputedStyle(el).backgroundColor") == "rgba(8, 12, 10, 0.26)"
+    assert page.locator(".unclutter-ai-panel").evaluate("el=>getComputedStyle(el).backgroundColor") == "rgb(30, 32, 30)"
+    overlay.locator(".unclutter-ai-theme-toggle").click()
+    page.wait_for_function("getComputedStyle(document.querySelector('#unclutter-ai-overlay')).backgroundColor === 'rgba(230, 238, 233, 0.18)'")
+    page.wait_for_function("getComputedStyle(document.querySelector('.unclutter-ai-panel')).backgroundColor === 'rgb(247, 244, 237)'")
+    overlay.locator(".unclutter-ai-theme-toggle").click()
     assert page.evaluate("requests.length") == 0
     assert page.evaluate("dispatch({type:'GET_PAGE_STATE'}).resultSource")=="local"
     assert len(page.evaluate("dispatch({type:'GET_READING_LAYERS'}).layers"))==3
