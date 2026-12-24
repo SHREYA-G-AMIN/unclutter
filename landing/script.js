@@ -1,0 +1,1 @@
+const b=document.getElementById('toggle');b.onclick=()=>{const calm=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(calm));document.querySelectorAll('aside').forEach(el=>el.hidden=calm);b.textContent=calm?'Restore original':'Unclutter this page';document.getElementById('status').textContent=calm?'Sample calm view':'Sample original page';};

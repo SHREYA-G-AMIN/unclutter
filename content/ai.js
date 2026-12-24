@@ -83,7 +83,7 @@
 
     element.classList.add("unclutter-reader-segment-active");
     element.scrollIntoView({
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "center",
       inline: "nearest",
     });
@@ -307,6 +307,8 @@
     overlay.id = OVERLAY_ID;
     overlay.dataset.unclutterUi = "true";
     overlay.setAttribute("role","dialog");
+    overlay.setAttribute("aria-modal","true");
+    chrome.storage.local.get("readingProfile",({readingProfile})=>applyReadingProfile(overlay,readingProfile));
     previousFocus = document.activeElement;
     overlay.setAttribute("aria-label","Calm reading mode");
     overlay.innerHTML = `
@@ -449,48 +451,41 @@
       rate: readerState.rate,
     };
 
-    const keyPoints = result.keyPoints
-      .map((point, index) => `<li>${readerText(point, index + 2)}</li>`)
-      .join("");
-
     const content = overlay.querySelector(".unclutter-ai-content");
     overlay.removeAttribute("aria-busy");
-
-    content.innerHTML = `
-      <span class="unclutter-ai-label">${result.isFallback ? "Basic calm mode" : "Calm reading mode"}</span>
-      <h1>${readerText(result.title, 0)}</h1>
-      ${result.truncated ? '<p>Based on a limited excerpt of this page.</p>' : ""}
-      <p class="unclutter-ai-summary">${readerText(result.summary, 1)}</p>
-
-      <section>
-        <h2>What matters</h2>
-        <ul>${keyPoints}</ul>
-      </section>
-
-      <section class="unclutter-ai-next">
-        <h2>Your next step</h2>
-        <p>${readerText(result.nextStep, result.keyPoints.length + 2)}</p>
-      </section>
-
-      <p class="unclutter-ai-note">${readerText(
-        result.calmingNote,
-        result.keyPoints.length + 3,
-      )}</p>
-
-      ${readerControls()}
-
-      <div class="unclutter-ai-actions">
-        <button id="unclutter-restore-page">Restore original page</button>
-      </div>
-    `;
-
+    const layers = UnclutterCore.layers(result);
+    let stage = 0;
+    content.innerHTML = `<span class="unclutter-ai-label">${result.isFallback ? "Local reading" : "AI reading"}</span><h1>${escapeHtml(result.title)}</h1>${result.truncated ? '<p>Based on a limited excerpt.</p>' : ''}<p class="unclutter-ai-note">${escapeHtml(result.calmingNote)}</p><section class="unclutter-progressive"><p class="stage-status" aria-live="polite"></p><h2 class="stage-title"></h2><div class="stage-body"></div><div class="stage-nav"><button class="stage-prev">Previous</button><button class="stage-next">Continue</button></div></section>${readerControls()}<div class="unclutter-ai-actions"><button class="save-read">Save to Calm Space</button><button id="unclutter-restore-page">Restore original page</button></div><p class="save-status" role="status"></p><details class="complexity-view"><summary>Page complexity comparison</summary><div class="complexity-body"></div></details>`;
+    const q = s => content.querySelector(s);
+    function renderStage() {
+      stopReader();
+      const layer=layers[stage];
+      q(".stage-status").textContent=`Stage ${stage+1} of ${layers.length}`;
+      q(".stage-title").textContent=layer.title;
+      const body=q(".stage-body");body.replaceChildren();
+      readerSegments=layer.items.filter(Boolean).map((text,index)=>({text:String(text),index}));
+      for(const segment of readerSegments){const p=document.createElement("p"),span=document.createElement("span");span.className="unclutter-reader-segment";span.dataset.readerIndex=String(segment.index);span.textContent=segment.text;p.append(span);body.append(p);}
+      if(stage===2) for(const detail of result.details||[]){for(const id of detail.sourceIds||[]){const source=pageSnapshot?.blocks.find(b=>b.id===id);if(!source)continue;const d=document.createElement("details"),s=document.createElement("summary"),p=document.createElement("p");s.textContent="Source excerpt";p.textContent=source.text;d.append(s,p);body.append(d);}}
+      q(".stage-prev").disabled=stage===0;q(".stage-next").disabled=stage===layers.length-1;
+      // Measure only the currently displayed reading content, excluding UI controls.
+      afterMetrics=UnclutterCore.measure(document,body);
+      const metrics=q(".complexity-body");metrics.replaceChildren();
+      if(beforeMetrics){for(const key of ["score","words","links","media","animations","clutter"]){const p=document.createElement("p");p.textContent=`${key}: ${beforeMetrics[key]} → ${afterMetrics[key]}`;metrics.append(p);}const p=document.createElement("p");p.textContent="Original page vs current reading stage. Heuristic, not a health measure.";metrics.append(p);}
+      publishReaderState();
+    }
+    q(".stage-prev").onclick=()=>{stage--;renderStage();};q(".stage-next").onclick=()=>{stage++;renderStage();};
+    q(".save-read").onclick=async()=>{const button=q(".save-read");button.disabled=true;try{const {savedReads=[]}=await chrome.storage.local.get("savedReads");const url=location.origin+location.pathname;const entry={id:crypto.randomUUID(),url,title:result.title,layers,stage,savedAt:Date.now()};await chrome.storage.local.set({savedReads:[entry,...savedReads.filter(x=>x.url!==url)].slice(0,50)});q(".save-status").textContent="Saved locally with current stage. URL query and fragment excluded.";}catch{q(".save-status").textContent="Unable to save article.";}finally{button.disabled=false;}};
     wireReaderControls(content);
-
-    publishReaderState();
-    const panel = overlay.querySelector(".unclutter-ai-content");
-    afterMetrics = UnclutterCore.measure(document,panel);
+    renderStage();
   }
 
+  function applyReadingProfile(overlay,p={}) {
+    overlay.style.setProperty("--reading-size",Math.max(14,Math.min(30,Number(p.size)||18))+"px");
+    overlay.style.setProperty("--reading-spacing",[1.4,1.7,2].includes(p.spacing)?p.spacing:1.7);
+    overlay.style.setProperty("--reading-width",([600,760,960].includes(p.width)?p.width:760)+"px");
+    overlay.style.setProperty("--reading-font",p.font==="serif"?"Georgia, serif":"system-ui, sans-serif");
+  }
+  chrome.storage.onChanged.addListener((changes,area)=>{const overlay=document.getElementById(OVERLAY_ID);if(overlay&&area==="local"&&changes.readingProfile)applyReadingProfile(overlay,changes.readingProfile.newValue);});
   function showError(message) {
     const overlay =
       document.getElementById(OVERLAY_ID) || createOverlay();
@@ -572,8 +567,8 @@
     if(event.key === "Escape") {
       event.preventDefault();closeOverlay();return;
     }
-    if(event.key !== "Tab" || overlay.dataset.readerMode !== "selection") return;
-    const focusable=[...overlay.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex='0']")]
+    if(event.key !== "Tab") return;
+    const focusable=[...overlay.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], summary, [tabindex='0']")]
       .filter(el=>el.getClientRects().length);
     if(!focusable.length) return;
     const first=focusable[0],last=focusable[focusable.length-1],current=document.activeElement;

@@ -120,3 +120,11 @@ themeToggleBtn.addEventListener("click",async()=>{
 });
 refreshState();
 setInterval(refreshState,750);
+
+// Reading preferences are local; AI consent is never stored.
+const profileFields = {size:document.getElementById("profileSize"),spacing:document.getElementById("profileDensity"),font:document.getElementById("profileFont"),width:document.getElementById("profileWidth")};
+function displayProfile(p={}) {for(const [k,v] of Object.entries({size:18,spacing:1.7,font:"sans",width:760,...p})) if(profileFields[k]) profileFields[k].value=String(v);document.getElementById("profileValue").textContent=profileFields.size.value+" px";}
+chrome.storage.local.get("readingProfile",({readingProfile})=>displayProfile(readingProfile));
+for(const el of Object.values(profileFields)) el.addEventListener("change",()=>{const p={size:Number(profileFields.size.value),spacing:Number(profileFields.spacing.value),font:profileFields.font.value,width:Number(profileFields.width.value)};displayProfile(p);chrome.storage.local.set({readingProfile:p});});
+profileFields.size.addEventListener("input",()=>document.getElementById("profileValue").textContent=profileFields.size.value+" px");
+document.getElementById("openCalmSpace").addEventListener("click",()=>chrome.tabs.create({url:chrome.runtime.getURL("dashboard/index.html")}));
